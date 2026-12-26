@@ -16,7 +16,7 @@ def entries(root: Path, prefix: Path = Path(".")) -> dict[Path, object]:
         elif stat.S_ISLNK(mode):
             result[relative] = ("symlink", file.readlink())
         elif stat.S_ISREG(mode):
-            result[relative] = ("file", bool(mode & stat.S_IXUSR), file.read_bytes())
+            result[relative] = ("file", mode & 0o111, file.read_bytes())
         else:
             raise ValueError(f"unexpected entry {file}")
     return result

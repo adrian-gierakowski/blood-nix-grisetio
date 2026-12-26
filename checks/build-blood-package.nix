@@ -198,11 +198,7 @@
     };
   withAnyDepsHash = package:
     package.overrideAttrs (previous: {
-      bloodDeps = previous.bloodDeps.overrideAttrs {
-        outputHash = null;
-        outputHashAlgo = null;
-        outputHashMode = null;
-      };
+      bloodDeps = unpinned previous.bloodDeps;
     });
   dependent = withAnyDepsHash (buildLockedGitApp {
     compiler = blood;
@@ -233,6 +229,7 @@
       status=$?
       if [ "$status" != 0 ]; then exit "$status"; fi
       printf '\n' >> package.lock
+      exit 73
     '')
     // {inherit (blood) version;};
   rewrittenFetchLock = testers.testBuildFailure (unpinned (fetchBloodDeps {

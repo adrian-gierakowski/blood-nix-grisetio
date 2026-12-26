@@ -51,11 +51,13 @@
           exit 1
         fi
         cp package.lock "$TMPDIR/blood-package.lock"
-        BLOOD_PKG_CACHE="$out" blood pkg fetch
+        fetchStatus=0
+        BLOOD_PKG_CACHE="$out" blood pkg fetch || fetchStatus=$?
         if ! cmp -s package.lock "$TMPDIR/blood-package.lock"; then
           echo "fetchBloodDeps: blood pkg fetch changed package.lock. Run blood pkg lock and commit or patch in the updated lock." >&2
           exit 1
         fi
+        if [ "$fetchStatus" != 0 ]; then exit "$fetchStatus"; fi
         mkdir -p "$out"
         rm -rf "$out/git"
         runHook postInstall
