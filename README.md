@@ -288,6 +288,12 @@ To set it:
 
 Repeat this when `package.lock` changes, or when Nix reports a hash mismatch after you move to another Blood release.
 
+Use `blood-nix.lib.<system>.fetchBloodDeps` to realize the cache on its own. The overlay and `import blood-nix { inherit pkgs; }` export the same helper. Pass `pname`, `version` and `src`, plus any compiler arguments (`blood`, `toolchain`, `allowOldToolchain`) and dependency arguments (`lockFile`, `depsHash`, `env`) you would pass to `buildBloodPackage`. The helper shares `sourceRoot`, `postUnpack`, `prePatch`, `patches` and `postPatch` with the builder. In fixed-output mode, the prepared source must contain `package.lock`, and fetching must leave its bytes intact.
+
+The result is a derivation for a Blood package cache with the receipts Blood produced. In automatic mode it is `null` when Nix can find no locked external packages. The classic builder exposes the same result as `package.bloodDeps`. To inspect a nonempty cache, expose it as a flake package and run `nix build --no-link --print-out-paths .#deps`. To run Blood against it in another builder, copy it to a private writable directory and set `BLOOD_PKG_CACHE` to the copy.
+
+The compiler exposes `blood.source` and the relative path `blood.stdStorePath`. Use `"${blood}/${blood.stdStorePath}"` when a tool needs the sealed standard library explicitly.
+
 ## Pin a specific Blood release
 
 `blood` is the default release. Every attested release stays available from `v0.0.19` on:

@@ -3,6 +3,7 @@
   blood,
   bloodReleases,
   buildBloodPackage,
+  fetchBloodDeps,
   callPackage,
   devShell,
   git,
@@ -181,6 +182,14 @@
     compiler = bloodReleases."0.0.22";
     depsHash = "sha256-cmkFpvwmBgY1kIAirbbEsKmzjbatauBAXOgThowIay0=";
   };
+  directFixedDeps = fetchBloodDeps {
+    pname = "locked-git-app";
+    version = "0.1.0";
+    src = lockedGitApp bloodReleases."0.0.22";
+    blood = bloodReleases."0.0.22";
+    depsHash = "sha256-cmkFpvwmBgY1kIAirbbEsKmzjbatauBAXOgThowIay0=";
+    env.BLOOD_PKG_ALLOW_LOCAL = "1";
+  };
 
   officialRepository =
     runCommand "blood-official-repository" {
@@ -249,6 +258,12 @@
       }
       // args);
   lockedOfficial = buildLocked "0.0.21" {pname = "locked-official";};
+  directOfflineDeps = fetchBloodDeps {
+    pname = "locked-official";
+    version = "0.1.0";
+    src = officialProject;
+    allowOldToolchain = true;
+  };
   redirectedOfficial = buildLocked "0.0.21" {
     pname = "redirected-official";
     env.BLOOD_PKG_OFFICIAL_REPO = "https://example.com/blood.git";
@@ -352,6 +367,9 @@
       });
 in
   assert lib.assertMsg (lib.hasSuffix "/bin/app.exe" (lib.getExe windows)) "lib.getExe of a Windows build differs from the program that it installs";
+  assert directOfflineDeps.drvPath == lockedOfficial.bloodDeps.drvPath;
+  assert directFixedDeps.drvPath == hashedDependent.bloodDeps.drvPath;
+  assert fetchBloodDeps app == null && native.bloodDeps == null;
     runCommand "build-blood-package-check" {
       nativeBuildInputs = [python3 wasmtime];
     } ''

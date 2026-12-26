@@ -4,6 +4,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `fetchBloodDeps` builds a locked package cache independently of the classic builder. Compiler packages expose `stdStorePath` for tools that need the sealed standard library.
+
 ### Fixed
 
 - `lib.getExe` returns `bin/<name>.exe` for a Windows program from `buildBloodPackage`. It used to leave out `.exe`.

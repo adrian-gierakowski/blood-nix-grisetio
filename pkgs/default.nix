@@ -32,6 +32,7 @@
 in {
   inherit blood bloodReleases selectBlood tree-sitter-blood;
   buildBloodPackage = callPackage ./build-blood-package {inherit selectBlood;};
+  fetchBloodDeps = callPackage ./build-blood-package/fetch-deps.nix {inherit selectBlood;};
   mkDevShell = callPackage ./dev-shell.nix {inherit selectBlood;};
   blood-nvim = callPackage ./blood-nvim {inherit release tree-sitter-blood;};
   blood-skill = blood.rawSkill;
