@@ -32,6 +32,13 @@
         inherit bloodReleases;
         blood-source = withSmoke (selectBlood {fromSource = true;});
         blood-nightly = withSmoke blood-nightly;
+      }
+      // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        blood-ddc = pkgs.callPackage ./checks/ddc.nix {
+          armLibc = nixpkgs.legacyPackages.aarch64-linux.glibc;
+          inherit (bloodPackages pkgs) blood;
+          release = pkgs.callPackage ./pkgs/release.nix {};
+        };
       });
 
     apps = forAllSystems (pkgs: let

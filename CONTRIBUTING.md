@@ -121,6 +121,12 @@ Blood records a hash of its own executable in `std-store/sysroot.k2` and rejects
 
 When Blood adds a global flag, add it to `seek_word` in `wrapper.sh`. Otherwise the update guard can miss a command that follows the flag.
 
+## Compare compiler builds across architectures
+
+Run `just verify-cross-architecture` on x86_64 Linux, or dispatch the Cross-architecture compiler check workflow. It uses the pinned AArch64 Linux seed under QEMU to emit x86_64 LLVM IR, links it with the native Clang, and compares the resulting compiler's second stage byte-for-byte with stage two from the native seed. Plan for an hour or more and at least 9 GiB of memory. Timing depends on the host and the emulated compilation.
+
+The test follows the cross-architecture approach in [sakompella/blood.nix](https://github.com/sakompella/blood.nix/blob/5c08498152fcc6791a9617f50d417f4d6ff39a3b/packages/blood/tests/ddc.nix). The architecture seeds descend from the same release lineage, so a match establishes agreement between these builds. The regular `just verify-source` still compares the native bootstrap fixed point and the rebuild made with the official binary.
+
 ## Refresh the nightly pin
 
 Resolve `refs/heads/dev` in `https://github.com/anomalyco/blood.git` and fetch that commit into a temporary Git repository. Update `pkgs/nightly.json` with the full commit ID, the base64-encoded bytes from `git cat-file commit <rev>`, and the source hash from `nix store prefetch-file --unpack https://codeload.github.com/anomalyco/blood/tar.gz/<rev>`. Take the compiler version from `compiler/ir/version.blood`.

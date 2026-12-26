@@ -128,6 +128,10 @@ check-source-package:
 check-nightly:
     nix build --no-link --print-build-logs '{{ flake }}#blood-nightly.tests.smoke'
 
+[doc("Compare native and AArch64-seeded second stages on x86_64 Linux")]
+verify-cross-architecture:
+    nix build --no-link --print-build-logs '{{ flake }}#blood-ddc'
+
 [doc("Report what a pinned release ships that an older one does not (default: the default release and the one pinned before it)")]
 upstream-diff version="" previous="":
     #!/usr/bin/env bash

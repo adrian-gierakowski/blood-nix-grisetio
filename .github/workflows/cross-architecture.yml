@@ -1,0 +1,18 @@
+name: Cross-architecture compiler check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa
+      - name: Compare the two second-stage compilers
+        run: nix shell --inputs-from "git+file://$PWD?shallow=1" nixpkgs#just --command just verify-cross-architecture
