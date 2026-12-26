@@ -1,5 +1,6 @@
 {
   lib,
+  b3sum,
   blood,
   bloodReleases,
   buildBloodPackage,
@@ -401,18 +402,34 @@
       entry = "app.main";
     };
   gitDependent = buildGitDependent "git-dependent" fetchFromFixture;
-  gitReferenceCache =
-    runCommand "blood-git-reference-cache" {
-      nativeBuildInputs = [blood git];
+  gitLock = (import ../pkgs/lock.nix {inherit lib;}).readLock {src = ./fixtures/git-deps/project;};
+  localFixtureUrl = "file://${gitPackages}";
+  fixtureMirrorCommands =
+    lib.concatMapStringsSep "\n" (dep: let
+      tags = lib.optional (lib.hasPrefix "refs/tags/" dep.ref) dep.ref;
+      source = fetchFromFixture {
+        inherit (dep) commit;
+        inherit tags;
+      };
+    in "bash ${../pkgs/build-blood-package/git-mirror.sh} ${lib.escapeShellArgs ([localFixtureUrl dep.commit source.tree source.commitObject] ++ tags)}")
+    gitLock.deps;
+  fixtureCache = name: offline:
+    runCommand name {
+      nativeBuildInputs = [blood git b3sum];
+      env.BLOOD_PKG_ALLOW_LOCAL = "1";
     } ''
-      export HOME="$TMPDIR/home" BLOOD_PKG_CACHE="$out" GIT_ALLOW_PROTOCOL=file
+      export HOME="$TMPDIR/home" BLOOD_PKG_CACHE="$out"
       mkdir -p "$HOME"
-      git config --global url."file://${gitPackages}".insteadOf https://example.com/packages.git
       cp -r --no-preserve=mode ${./fixtures/git-deps/project} project
       cd project
-      blood pkg fetch
+      substituteInPlace package.lock app/package.blood \
+        --replace-fail https://example.com/packages.git ${localFixtureUrl}
+      ${lib.optionalString offline fixtureMirrorCommands}
+      blood pkg fetch ${lib.optionalString offline "--offline"}
       rm -rf "$out/git"
     '';
+  gitReferenceCache = fixtureCache "blood-git-reference-cache" false;
+  gitMirrorCache = fixtureCache "blood-git-mirror-cache" true;
   incompleteTree =
     testers.testBuildFailure
     (buildGitDependent "incomplete-tree" (source: fetchFromFixture source // {tree = gitPackagesAt "v0.1.0";})).bloodDeps;
@@ -478,8 +495,8 @@ in
       compare_caches() {
         python3 ${./compare-package-caches.py} ${gitReferenceCache} "$1"
       }
-      compare_caches ${gitDependent.bloodDeps}
-      cp -r --no-preserve=mode ${gitDependent.bloodDeps} tampered-cache
+      compare_caches ${gitMirrorCache}
+      cp -r --no-preserve=mode ${gitMirrorCache} tampered-cache
       tree_file=$(find tampered-cache -name lib.blood -print -quit)
       cp "$tree_file" original
       printf '\n' >> "$tree_file"
