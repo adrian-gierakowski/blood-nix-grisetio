@@ -61,16 +61,31 @@
       if value.tag or null == tag
       then value.fields
       else refuse "expected `${tag} { .. }`";
-    lock = fieldsOf "Lock" (readData {inherit file text;}).value;
+    lock = checkFields "Lock" ["schema_version" "root_digest" "deps"] (fieldsOf "Lock" (readData {inherit file text;}).value);
+    checkFields = tag: allowed: fields: let
+      unknown = lib.subtractLists allowed (attrNames fields);
+    in
+      if unknown == []
+      then fields
+      else refuse "unknown ${tag} fields: ${lib.concatStringsSep ", " unknown}";
     listOf = what: holds: fields: name: let
       items = fields.${name} or [];
     in
       if isList items && lib.all holds items
       then items
       else refuse "`${name}` must be a list of ${what}";
+    flag = fields: name: let
+      value = fields.${name} or {word = "false";};
+    in
+      if value == {word = "true";} || value == {word = "false";}
+      then value.word == "true"
+      else refuse "`${name}` must be true or false";
+    capWords = ["Fs" "Net" "Process" "Env" "Stdio" "Tty" "Clock" "Random" "Db" "Scheduler"];
+    isCap = value:
+      lib.any (word: value == {inherit word;} || value == {word = ".${word}";}) capWords;
 
     lockedDep = value: let
-      fields = fieldsOf "LockedDep" value;
+      fields = checkFields "LockedDep" ["name" "url" "version" "ref" "rev" "commit" "hash" "path" "deps" "test_only" "caps" "allow_ffi" "allow_callbacks"] (fieldsOf "LockedDep" value);
       dep = "`${name}`";
       text = field: let
         content = fields.${field} or "";
@@ -91,6 +106,13 @@
         if recordedCommit == "" && isCommit rev
         then rev
         else recordedCommit;
+      validated = [
+        (text "version")
+        (flag fields "test_only")
+        (listOf "capabilities" isCap fields "caps")
+        (flag fields "allow_ffi")
+        (listOf "strings" isString fields "allow_callbacks")
+      ];
     in
       if name == ""
       then refuse "a LockedDep needs a `name`"
@@ -102,22 +124,26 @@
       then refuse "${dep} needs a `rev` or a `commit`"
       else if path != "" && !isConfined path
       then refuse "the `path` of ${dep} must stay inside its repository"
-      else {
-        inherit commit hash name path rev;
-        url = text "url";
-        ref = text "ref";
-        deps = listOf "strings" isString fields "deps";
-      };
+      else
+        builtins.deepSeq validated {
+          inherit commit hash name path rev;
+          url = text "url";
+          ref = text "ref";
+          deps = listOf "non-empty strings" (value: isString value && value != "") fields "deps";
+        };
 
     deps = map lockedDep (listOf "LockedDep" (value: value ? tag) lock "deps");
     repeated = attrNames (lib.filterAttrs (_: entries: length entries > 1) (lib.groupBy (dep: dep.name) deps));
     schema = {word = "1";};
+    rootDigest = lock.root_digest or "";
   in
     if lock.schema_version or schema != schema
     then refuse "blood-nix reads only schema_version 1"
+    else if !isString rootDigest || (rootDigest != "" && !isTreeHash rootDigest)
+    then refuse "`root_digest` must be empty or `blake3:` and 64 lower-case hex digits"
     else if repeated != []
     then refuse "more than one LockedDep is named ${lib.concatStringsSep ", " repeated}"
-    else deps;
+    else builtins.deepSeq deps deps;
 in {
   inherit isLocal parseLock parseToolchain projectManifests;
 

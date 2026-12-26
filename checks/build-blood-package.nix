@@ -380,6 +380,18 @@
       entry = "app.main";
     };
   gitDependent = buildGitDependent "git-dependent" fetchFromFixture;
+  gitReferenceCache =
+    runCommand "blood-git-reference-cache" {
+      nativeBuildInputs = [blood git];
+    } ''
+      export HOME="$TMPDIR/home" BLOOD_PKG_CACHE="$out" GIT_ALLOW_PROTOCOL=file
+      mkdir -p "$HOME"
+      git config --global url."file://${gitPackages}".insteadOf https://example.com/packages.git
+      cp -r --no-preserve=mode ${./fixtures/git-deps/project} project
+      cd project
+      blood pkg fetch
+      rm -rf "$out/git"
+    '';
   incompleteTree =
     testers.testBuildFailure
     (buildGitDependent "incomplete-tree" (source: fetchFromFixture source // {tree = gitPackagesAt "v0.1.0";})).bloodDeps;
@@ -440,6 +452,23 @@ in
         test "$("$app")" = '<h1 id="locked">Locked</h1>'
       done
       test "$(${lib.getExe gitDependent})" = "hello and goodbye 33"
+      compare_caches() {
+        python3 ${./compare-package-caches.py} ${gitReferenceCache} "$1"
+      }
+      compare_caches ${gitDependent.bloodDeps}
+      cp -r --no-preserve=mode ${gitDependent.bloodDeps} tampered-cache
+      tree_file=$(find tampered-cache -name lib.blood -print -quit)
+      cp "$tree_file" original
+      printf '\n' >> "$tree_file"
+      if compare_caches tampered-cache; then exit 1; fi
+      cp original "$tree_file"
+      chmod +x "$tree_file"
+      if compare_caches tampered-cache; then exit 1; fi
+      chmod -x "$tree_file"
+      receipt=$(find tampered-cache -name '.git-*' -print -quit)
+      test -n "$receipt"
+      rm "$receipt"
+      if compare_caches tampered-cache; then exit 1; fi
       grep -Fq 'package hash mismatch before parse: md' ${tamperedHash}/testBuildFailure.log
       grep -Fq "the fetched files differ from the commit's tree" ${incompleteTree}/testBuildFailure.log
       grep -Fq 'package.lock says refs/tags/v0.1.0' ${movedTag}/testBuildFailure.log

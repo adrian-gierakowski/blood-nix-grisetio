@@ -11,6 +11,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Lock evaluation validates optional fields and rejects unknown fields in schema 1.
+- The updater restores the original release metadata if a later file write fails.
 - `buildBloodPackage` honors caller-defined configure, build, check and install phases.
 - `lib.getExe` returns `bin/<name>.exe` for a Windows program from `buildBloodPackage`. It used to leave out `.exe`.
 - `default.nix` has the `blood_0_0_23` style attributes, like the overlay. They used to be only in its `bloodByAttribute`.

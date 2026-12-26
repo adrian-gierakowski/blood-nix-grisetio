@@ -304,6 +304,34 @@
     });
     testNoLock = expect null (readLock {src = projects + "/package-pin";});
     testLockAccepted = expect ["v1"] (map (dep: dep.rev) (lockWith ''name: "a", rev: "v1", hash: "${treeHash}"''));
+    testLockAcceptedWithGrants = expect ["v1"] (map (dep: dep.rev) (lockWith ''
+      name: "a", rev: "v1", hash: "${treeHash}", version: "0.1.0",
+      test_only: true, caps: [.Fs, Net], allow_ffi: true, allow_callbacks: ["handle"]
+    ''));
+    testLockRejectsBadDependencyFields = expect (lib.replicate 8 true) (map
+      (field: !(builtins.tryEval (builtins.length (lockWith ''name: "a", rev: "v1", hash: "${treeHash}", ${field}''))).success)
+      [
+        ''version: 1''
+        ''test_only: "true"''
+        ''caps: ["Net"]''
+        ''caps: [.Unexpected]''
+        ''allow_ffi: 0''
+        ''allow_callbacks: [test]''
+        ''deps: [""]''
+        ''unexpected: true''
+      ]);
+    testLockAcceptsDigest = expect [] (parseLock {
+      file = "package.lock";
+      text = ''Lock { root_digest: "${treeHash}" }'';
+    });
+    testLockRejectsBadDigest = expectRefusal (parseLock {
+      file = "package.lock";
+      text = ''Lock { root_digest: "wrong" }'';
+    });
+    testLockRejectsUnknownRootField = expectRefusal (parseLock {
+      file = "package.lock";
+      text = ''Lock { unknown: [] }'';
+    });
     testLockNeedsHash = expectRefusal (lockWith ''name: "a", rev: "v1"'');
     testLockNeedsRev = expectRefusal (lockWith ''name: "a", hash: "${treeHash}"'');
     testLockRefusesShortCommit = expectRefusal (lockWith ''name: "a", commit: "abc", hash: "${treeHash}"'');
