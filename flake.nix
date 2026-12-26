@@ -15,7 +15,7 @@
     packages = forAllSystems (pkgs: let
       packages = bloodPackages pkgs;
     in {
-      inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed tree-sitter-blood update;
+      inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed bproto tree-sitter-blood update;
       default = packages.blood;
     });
 
@@ -44,6 +44,7 @@
     in {
       default = app packages.blood;
       blood = app packages.blood;
+      bproto = app packages.bproto;
       update = app packages.update;
     });
 
@@ -56,7 +57,7 @@
     in
       packages.bloodByAttribute
       // {
-        inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed bloodReleases buildBloodPackage fetchBloodDeps tree-sitter-blood;
+        inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed bloodReleases bproto buildBloodPackage fetchBloodDeps tree-sitter-blood;
       };
 
     nixosModules.default = lib.modules.importApply ./modules/system.nix self;

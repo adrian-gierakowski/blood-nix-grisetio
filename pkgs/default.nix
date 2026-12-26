@@ -31,6 +31,7 @@
   tree-sitter-blood = callPackage ./tree-sitter-blood {inherit release;};
 in {
   inherit blood bloodReleases selectBlood tree-sitter-blood;
+  bproto = callPackage ./bproto.nix {inherit blood;};
   buildBloodPackage = callPackage ./build-blood-package {inherit selectBlood;};
   fetchBloodDeps = callPackage ./build-blood-package/fetch-deps.nix {inherit selectBlood;};
   mkDevShell = callPackage ./dev-shell.nix {inherit selectBlood;};
