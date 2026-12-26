@@ -6,6 +6,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A manual cross-architecture check compares second-stage compilers built from the x86_64 and AArch64 release seeds.
 - An opt-in `blood-nightly` package builds a pinned development commit with a verified release seed.
 - The `bproto` package generates and checks Blood bindings for Protobuf schemas.
 - Projects can opt into a source-built release through `fromSource` with the pinned upstream bootstrap seed.

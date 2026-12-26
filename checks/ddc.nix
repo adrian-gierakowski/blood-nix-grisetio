@@ -30,8 +30,13 @@ runCommand "blood-diverse-double-compile" {
   autoPatchelf native/blood
   patchelf --set-interpreter ${armLibc}/lib/ld-linux-aarch64.so.1 arm/blood
 
-  sh ${release.source}/tools/stage-bootstrap-ws.sh "$PWD/workspace"
   work="$PWD"
+  qemu_seed() {
+    qemu-aarch64 -E LD_LIBRARY_PATH=${armLibc}/lib "$work/arm/blood" "$@"
+  }
+  "$work/native/blood" --version | grep -F 'blood ${release.seed.version} '
+  qemu_seed --version | grep -F 'blood ${release.seed.version} '
+  sh ${release.source}/tools/stage-bootstrap-ws.sh "$work/workspace"
   cd workspace
   native_compiler() {
     local stage_name="$1" compiler="$2"
@@ -42,7 +47,7 @@ runCommand "blood-diverse-double-compile" {
   native_compiler native-stage1 "$work/native/blood"
 
   echo "Emitting x86_64 LLVM IR with the AArch64 seed under QEMU"
-  time qemu-aarch64 -E LD_LIBRARY_PATH=${armLibc}/lib "$work/arm/blood" \
+  time qemu_seed \
     --db "$work/stage/arm-ir.db" build blood.drive.main \
     --target x86_64-unknown-linux-gnu --emit ir -o "$work/ir"
   (
