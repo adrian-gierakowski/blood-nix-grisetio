@@ -31,6 +31,35 @@
   };
 
   native = buildBloodPackage (app // {doLint = true;});
+  withCustomPhases = (blood.buildBloodPackage (app
+    // {
+      configurePhase = ''
+        test "$(blood --version | cut -d' ' -f2)" = ${blood.version}
+        echo configure > phases
+      '';
+      buildPhase = "echo build >> phases";
+      checkPhase = "echo check >> phases";
+      installPhase = ''
+        mkdir "$out"
+        cp phases "$out/phases"
+      '';
+    })).overrideAttrs {
+    postFixup = ''echo fixup >> "$out/phases"'';
+  };
+  withHooks = buildBloodPackage (app
+    // {
+      preConfigure = "echo preConfigure > phases";
+      postConfigure = "echo postConfigure >> phases";
+      preBuild = "echo preBuild >> phases";
+      postBuild = "echo postBuild >> phases";
+      preCheck = "echo preCheck >> phases";
+      postCheck = "echo postCheck >> phases";
+      preInstall = "echo preInstall >> phases";
+      postInstall = ''
+        echo postInstall >> phases
+        cp phases "$out/phases"
+      '';
+    });
   development = buildBloodPackage (app
     // {
       binName = "app-dev";
@@ -374,6 +403,8 @@ in
       nativeBuildInputs = [python3 wasmtime];
     } ''
       export HOME="$TMPDIR"
+      printf '%s\n' configure build check fixup | cmp - ${withCustomPhases}/phases
+      printf '%s\n' preConfigure postConfigure preBuild postBuild preCheck postCheck preInstall postInstall | cmp - ${withHooks}/phases
       test "$(${lib.getExe native})" = "hello, app"
       test "$(${development}/bin/app-dev)" = "hello, app"
       test "$(${lib.getExe runtimeHost})" = "hello, app"

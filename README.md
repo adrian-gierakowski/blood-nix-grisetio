@@ -265,6 +265,12 @@ A version that blood-nix does not have is an error. A version below Blood's secu
 
 These files are read from the top of `src`, without import from derivation. If a derivation such as `fetchFromGitHub` produces `src`, they can't be read, so you get the default release, and a build that needs external packages stops. Point `lockFile` at a copy of `package.lock` in your repository, or set `toolchain` and `depsHash`. Do the same if you set `sourceRoot`.
 
+### Build phases and hooks
+
+Set `preConfigure`, `postConfigure`, `preBuild`, `postBuild`, `preCheck`, `postCheck`, `preInstall` or `postInstall` to extend the default phases. A full override of `configurePhase`, `buildPhase`, `checkPhase` or `installPhase` replaces the default script, including its calls to hooks. Custom phases can call `runHook` explicitly.
+
+The default configure phase sets an isolated home, clears the source's `.blood` state, installs an external lock in automatic mode, and stages `bloodDeps` in a writable directory. A custom configure phase must do any of that setup its subsequent phases need. The default install phase expects the build to write its artifact below `$TMPDIR/blood-out`. A custom check phase is responsible for whatever checking, testing and linting the package needs.
+
 ### External dependencies
 
 Run `blood pkg add` and commit `package.lock`. `buildBloodPackage` reads the packages from it, so there is no hash to copy or update:

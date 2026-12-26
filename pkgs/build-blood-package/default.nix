@@ -136,62 +136,66 @@ in
         }
         // env;
 
-      configurePhase = ''
-        runHook preConfigure
-        export HOME="$TMPDIR/blood-home" BLOOD_JOBS="''${BLOOD_JOBS:-$NIX_BUILD_CORES}"
-        mkdir -p "$HOME"
-        rm -rf .blood
-        ${installLock}
-        if [ -n "''${bloodDeps:-}" ]; then
-          export BLOOD_PKG_CACHE="$TMPDIR/blood-deps"
-          cp -r "$bloodDeps" "$BLOOD_PKG_CACHE"
-          chmod -R u+w "$BLOOD_PKG_CACHE"
-        elif [ -e package.lock ] && grep -Fq LockedDep package.lock; then
-          echo "buildBloodPackage: package.lock pins external packages, but Nix could not read it before the build." >&2
-          echo "Set lockFile = ./package.lock to use a copy in your repository. Or set depsHash = lib.fakeHash, build again, and replace it with the hash Nix reports." >&2
-          exit 1
-        fi
-        runHook postConfigure
-      '';
+      configurePhase =
+        args.configurePhase or ''
+          runHook preConfigure
+          export HOME="$TMPDIR/blood-home" BLOOD_JOBS="''${BLOOD_JOBS:-$NIX_BUILD_CORES}"
+          mkdir -p "$HOME"
+          rm -rf .blood
+          ${installLock}
+          if [ -n "''${bloodDeps:-}" ]; then
+            export BLOOD_PKG_CACHE="$TMPDIR/blood-deps"
+            cp -r "$bloodDeps" "$BLOOD_PKG_CACHE"
+            chmod -R u+w "$BLOOD_PKG_CACHE"
+          elif [ -e package.lock ] && grep -Fq LockedDep package.lock; then
+            echo "buildBloodPackage: package.lock pins external packages, but Nix could not read it before the build." >&2
+            echo "Set lockFile = ./package.lock to use a copy in your repository. Or set depsHash = lib.fakeHash, build again, and replace it with the hash Nix reports." >&2
+            exit 1
+          fi
+          runHook postConfigure
+        '';
 
-      buildPhase = ''
-        runHook preBuild
-        ${lib.optionalString (emit != "source") ''
-          mkdir -p "$TMPDIR/blood-out/${builtins.dirOf artifact}"
-          blood build ${lib.escapeShellArgs buildFlags} -o "$TMPDIR/blood-out/"${lib.escapeShellArg artifact}
-        ''}
-        runHook postBuild
-      '';
+      buildPhase =
+        args.buildPhase or ''
+          runHook preBuild
+          ${lib.optionalString (emit != "source") ''
+            mkdir -p "$TMPDIR/blood-out/${builtins.dirOf artifact}"
+            blood build ${lib.escapeShellArgs buildFlags} -o "$TMPDIR/blood-out/"${lib.escapeShellArg artifact}
+          ''}
+          runHook postBuild
+        '';
 
-      checkPhase = ''
-        runHook preCheck
-        ${lib.optionalString doCheck ''
-          blood check
-          blood test ${lib.escapeShellArgs extraTestFlags}
-        ''}
-        ${lib.optionalString doLint "blood lint"}
-        runHook postCheck
-      '';
+      checkPhase =
+        args.checkPhase or ''
+          runHook preCheck
+          ${lib.optionalString doCheck ''
+            blood check
+            blood test ${lib.escapeShellArgs extraTestFlags}
+          ''}
+          ${lib.optionalString doLint "blood lint"}
+          runHook postCheck
+        '';
 
-      installPhase = ''
-        runHook preInstall
-        ${
-          if emit == "source"
-          then ''
-            rm -rf .blood
-            mkdir -p "$out/${artifact}"
-            cp -r . "$out/${artifact}"
-          ''
-          else ''
-            install -Dm${
-              if isWasm || emit == "staticlib"
-              then "0644"
-              else "0755"
-            } "$TMPDIR/blood-out/"${lib.escapeShellArg artifact} "$out/"${lib.escapeShellArg artifact}
-          ''
-        }
-        runHook postInstall
-      '';
+      installPhase =
+        args.installPhase or ''
+          runHook preInstall
+          ${
+            if emit == "source"
+            then ''
+              rm -rf .blood
+              mkdir -p "$out/${artifact}"
+              cp -r . "$out/${artifact}"
+            ''
+            else ''
+              install -Dm${
+                if isWasm || emit == "staticlib"
+                then "0644"
+                else "0755"
+              } "$TMPDIR/blood-out/"${lib.escapeShellArg artifact} "$out/"${lib.escapeShellArg artifact}
+            ''
+          }
+          runHook postInstall
+        '';
 
       passthru = {blood = compiler;} // passthru;
 
