@@ -20,18 +20,18 @@
     });
 
     legacyPackages = forAllSystems (pkgs: let
-      inherit (bloodPackages pkgs) bloodByAttribute bloodReleases selectBlood mkDevShell;
+      inherit (bloodPackages pkgs) bloodByAttribute bloodReleases blood-nightly selectBlood mkDevShell;
+      withSmoke = blood:
+        blood
+        // {
+          tests.smoke = pkgs.callPackage ./checks/opt-in-compiler.nix {inherit blood mkDevShell;};
+        };
     in
       bloodByAttribute
       // {
         inherit bloodReleases;
-        blood-source = let
-          blood = selectBlood {fromSource = true;};
-        in
-          blood
-          // {
-            tests.smoke = pkgs.callPackage ./checks/opt-in-compiler.nix {inherit blood mkDevShell;};
-          };
+        blood-source = withSmoke (selectBlood {fromSource = true;});
+        blood-nightly = withSmoke blood-nightly;
       });
 
     apps = forAllSystems (pkgs: let

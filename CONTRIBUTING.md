@@ -121,6 +121,12 @@ Blood records a hash of its own executable in `std-store/sysroot.k2` and rejects
 
 When Blood adds a global flag, add it to `seek_word` in `wrapper.sh`. Otherwise the update guard can miss a command that follows the flag.
 
+## Refresh the nightly pin
+
+Resolve `refs/heads/dev` in `https://github.com/anomalyco/blood.git` and fetch that commit into a temporary Git repository. Update `pkgs/nightly.json` with the full commit ID, the base64-encoded bytes from `git cat-file commit <rev>`, and the source hash from `nix store prefetch-file --unpack https://codeload.github.com/anomalyco/blood/tar.gz/<rev>`. Take the compiler version from `compiler/ir/version.blood`.
+
+Use the tag from the commit's `.github/release/seed.json` for `seedVersion`. Compare its SHA-256 for each platform to the matching archive hash already verified in `pkgs/releases.json`. If the seed has no verified release entry, first pin it with `just bump --no-default <version>`. A platform with no verified seed archive cannot build this output. Run `just check-nightly` on available builders, and `just check` for the standard outputs.
+
 ## Repository settings
 
 The update and release workflows authenticate with a repository-scoped GitHub App stored in `BUMP_APP_ID` and `BUMP_APP_PRIVATE_KEY` (`contents: write`, `pull_requests: write`). Pull requests from the App trigger `ci.yml` and merge automatically once all four required checks pass on `main`. Tags from the App trigger `flakehub.yml`, which tags pushed with `GITHUB_TOKEN` would not.

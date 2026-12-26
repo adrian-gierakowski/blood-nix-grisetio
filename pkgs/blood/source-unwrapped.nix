@@ -3,12 +3,18 @@
   autoPatchelfHook,
   cc,
   fallbackPath,
+  jq,
   release,
   stdenvNoCC,
   apple-sdk,
 }: let
   inherit (stdenvNoCC.hostPlatform) isDarwin isLinux system;
   seedArchive = release.seedArchive system;
+  seedPlatform = {
+    x86_64-linux = "linux-x86_64";
+    aarch64-linux = "linux-arm64";
+    aarch64-darwin = "macos-arm64";
+  }.${system};
 in
   stdenvNoCC.mkDerivation {
     pname = "blood-source-unwrapped";
@@ -16,7 +22,7 @@ in
     src = release.source;
     strictDeps = true;
     dontFixup = true;
-    nativeBuildInputs = lib.optional isLinux autoPatchelfHook;
+    nativeBuildInputs = lib.optional isLinux autoPatchelfHook ++ lib.optional (release.nightly or false) jq;
 
     env =
       {
@@ -36,6 +42,12 @@ in
       runHook preBuild
       export PATH="$PATH:${fallbackPath}" HOME="$TMPDIR/home"
       mkdir -p "$HOME" "$TMPDIR/seed" "$PWD/staged"
+      ${lib.optionalString (release.nightly or false) ''
+        seedTag=$(jq -er '.tag' .github/release/seed.json)
+        test "$seedTag" = 'v${release.seed.version}'
+        seedHash=$(jq -er '.sha256["${seedPlatform}"]' .github/release/seed.json)
+        printf '%s  %s\n' "$seedHash" ${seedArchive} | sha256sum --check
+      ''}
       tar -xf ${seedArchive} -C "$TMPDIR/seed" --no-same-owner blood
       seed="$TMPDIR/seed/blood"
       chmod u+w "$seed"

@@ -35,7 +35,9 @@
 in
   stdenvNoCC.mkDerivation (finalAttrs: {
     pname =
-      if fromSource
+      if release.nightly or false
+      then "blood-nightly"
+      else if fromSource
       then "blood-source"
       else "blood";
     inherit (release) version;
@@ -65,27 +67,33 @@ in
       runHook postInstall
     '';
 
-    passthru = {
-      inherit cc unwrapped;
-      stdStorePath = "libexec/blood/std-store";
-      lld = linker;
-      inherit (release) commit commitObject oldestPin seed source;
-      linuxArchive = release.archive "x86_64-linux";
-      rawSkill = blood-skill;
-      skill = callPackage ../blood-skill/nix-managed.nix {
-        inherit blood-skill;
-        readme = ../../README.md;
+    passthru =
+      {
+        inherit cc unwrapped;
+        stdStorePath = "libexec/blood/std-store";
+        lld = linker;
+        inherit (release) commit commitObject oldestPin seed source;
+        rawSkill = blood-skill;
+        skill = callPackage ../blood-skill/nix-managed.nix {
+          inherit blood-skill;
+          readme = ../../README.md;
+        };
+        buildBloodPackage = callPackage ../build-blood-package {
+          inherit selectBlood;
+          boundBlood = finalAttrs.finalPackage;
+        };
+      }
+      // lib.optionalAttrs (release ? archive) {
+        linuxArchive = release.archive "x86_64-linux";
       };
-      buildBloodPackage = callPackage ../build-blood-package {
-        inherit selectBlood;
-        boundBlood = finalAttrs.finalPackage;
-      };
-    };
 
     meta = {
       description = "Compiler and tools for the Blood programming language";
       homepage = "https://github.com/anomalyco/blood";
-      changelog = "https://github.com/anomalyco/blood/releases/tag/v${finalAttrs.version}";
+      changelog =
+        if release.nightly or false
+        then "https://github.com/anomalyco/blood/commit/${release.commit}"
+        else "https://github.com/anomalyco/blood/releases/tag/v${finalAttrs.version}";
       license = lib.licenses.mit;
       mainProgram = "blood";
       platforms =

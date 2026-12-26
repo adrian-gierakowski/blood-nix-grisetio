@@ -304,6 +304,10 @@ The compiler exposes `blood.source` and the relative path `blood.stdStorePath`. 
 
 Pass `fromSource = true` to `selectBlood`, `buildBloodPackage`, `fetchBloodDeps` or `mkDevShell` to build the selected release from its verified source and pinned release seed. Compiler selection and the security floor still apply. The source option requires a seed for the host platform. Use `blood-nix.legacyPackages.${system}.blood-source` for the default version built this way, or run `just check-source-package` in a checkout to build and test a small application with it.
 
+### Try the pinned nightly compiler
+
+Set `blood = blood-nix.legacyPackages.${system}.blood-nightly` when calling `buildBloodPackage` or `mkDevShell`. This builds a pinned `dev` commit using a verified release compiler. The output is opt-in and `just check-nightly` builds and exercises it.
+
 ## Generate Blood bindings from Protobuf
 
 Add `blood-nix.packages.${system}.bproto` to the `packages` list in `mkDevShell`, or run `nix run github:grisetio/blood-nix#bproto -- --help`. The overlay also exposes `pkgs.bproto`. It uses the same source revision and compiler as the default Blood package.

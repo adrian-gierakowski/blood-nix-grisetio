@@ -124,6 +124,10 @@ verify-source version="":
 check-source-package:
     nix build --no-link --print-build-logs '{{ flake }}#blood-source.tests.smoke'
 
+[doc("Build and exercise the pinned nightly compiler")]
+check-nightly:
+    nix build --no-link --print-build-logs '{{ flake }}#blood-nightly.tests.smoke'
+
 [doc("Report what a pinned release ships that an older one does not (default: the default release and the one pinned before it)")]
 upstream-diff version="" previous="":
     #!/usr/bin/env bash
