@@ -24,6 +24,10 @@ in
     inherit (blood) version;
     entry = "bproto.main";
     extraTestFlags = ["apps/bproto/"];
+    postInstall = ''
+      install -Dm644 -t "$out/share/doc/bproto" \
+        ${blood.source}/LICENSE ${blood.source}/THIRD-PARTY-NOTICES.md ${blood.source}/UNICODE-LICENSE.txt
+    '';
     meta = {
       description = "Deterministic Protobuf binding generator for Blood";
       license = lib.licenses.mit;
