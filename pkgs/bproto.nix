@@ -1,24 +1,16 @@
 {
   blood,
+  lib,
   runCommand,
 }: let
-  members = [
-    "apps/bproto"
-    "pkg/grpc"
-    "pkg/html"
-    "pkg/http"
-    "pkg/proto"
-    "pkg/proto/gen"
-    "pkg/schedule"
-    "pkg/tls"
-    "pkg/tls/io"
-    "pkg/verify"
-    "std"
-  ];
+  packages = ["pkg/grpc" "pkg/html" "pkg/http" "pkg/proto" "pkg/schedule" "pkg/tls" "pkg/verify"];
+  members = ["apps/bproto" "std" "pkg/proto/gen" "pkg/tls/io"] ++ packages;
   src = runCommand "bproto-workspace" {} ''
-    mkdir "$out"
+    mkdir -p "$out/apps" "$out/pkg"
     cd ${blood.source}
-    cp -R --parents ${toString members} "$out"
+    cp -R --no-preserve=mode apps/bproto "$out/apps/"
+    cp -R --no-preserve=mode ${lib.escapeShellArgs packages} "$out/pkg/"
+    cp -R --no-preserve=mode std "$out/"
     cat > "$out/workspace.blood" <<'BLOOD'
     Workspace {
       members: ${builtins.toJSON members}
@@ -31,6 +23,9 @@ in
     pname = "bproto";
     inherit (blood) version;
     entry = "bproto.main";
-    extraTestFlags = ["apps/bproto"];
-    meta.description = "Deterministic Protobuf binding generator for Blood";
+    extraTestFlags = ["apps/bproto/"];
+    meta = {
+      description = "Deterministic Protobuf binding generator for Blood";
+      license = lib.licenses.mit;
+    };
   }
