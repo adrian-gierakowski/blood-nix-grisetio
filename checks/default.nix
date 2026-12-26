@@ -11,7 +11,8 @@
     pkgs.runCommand "blood-nix-${name}" {
       inherit (self.devShells.${system}.ci) BLOOD_NIX_CI_SHELL BLOOD_NIX_GRAMMARS nativeBuildInputs;
     } ''
-      cp -r --no-preserve=mode ${self} source
+      mkdir source
+      cp -r --no-preserve=mode ${self}/. source
       cd source
       just ${recipeName}
       touch "$out"
