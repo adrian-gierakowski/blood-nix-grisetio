@@ -20,9 +20,19 @@
     });
 
     legacyPackages = forAllSystems (pkgs: let
-      inherit (bloodPackages pkgs) bloodByAttribute bloodReleases;
+      inherit (bloodPackages pkgs) bloodByAttribute bloodReleases selectBlood mkDevShell;
     in
-      bloodByAttribute // {inherit bloodReleases;});
+      bloodByAttribute
+      // {
+        inherit bloodReleases;
+        blood-source = let
+          blood = selectBlood {fromSource = true;};
+        in
+          blood
+          // {
+            tests.smoke = pkgs.callPackage ./checks/opt-in-compiler.nix {inherit blood mkDevShell;};
+          };
+      });
 
     apps = forAllSystems (pkgs: let
       app = package: {

@@ -14,13 +14,14 @@
   lockFile ? null,
   toolchain ? null,
   allowOldToolchain ? false,
+  fromSource ? false,
   depsHash ? null,
   env ? {},
   ...
 } @ args: let
   inherit (import ../lock.nix {inherit lib;}) projectManifests readLock;
 
-  compiler = selectBlood {inherit allowOldToolchain blood lockFile src toolchain;};
+  compiler = selectBlood {inherit allowOldToolchain blood fromSource lockFile src toolchain;};
   lock = readLock {inherit lockFile src;};
   installLock = lib.optionalString (lockFile != null) ''
     install -m644 ${writeText "package.lock" (builtins.readFile lock.file)} package.lock

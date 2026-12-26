@@ -17,6 +17,7 @@
   lockFile ? null,
   toolchain ? null,
   allowOldToolchain ? false,
+  fromSource ? false,
   entry ? null,
   binName ? pname,
   target ? null,
@@ -36,7 +37,7 @@
 } @ args: let
   inherit (import ../lock.nix {inherit lib;}) readLock;
 
-  compiler = selectBlood {inherit allowOldToolchain blood lockFile src toolchain;};
+  compiler = selectBlood {inherit allowOldToolchain blood fromSource lockFile src toolchain;};
 
   targetStartsWith = lib.any (prefix: target != null && lib.hasPrefix prefix target);
   targetContains = text: target != null && lib.hasInfix text target;
@@ -102,6 +103,7 @@
     // {
       inherit version;
       blood = compiler;
+      fromSource = false;
     });
 in
   clangStdenv.mkDerivation (
@@ -119,6 +121,7 @@ in
       "entry"
       "extraBuildFlags"
       "extraTestFlags"
+      "fromSource"
       "lockFile"
       "release"
       "target"

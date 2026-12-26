@@ -10,6 +10,7 @@
   runtimeShell,
   selectBlood,
   stdenvNoCC,
+  fromSource ? false,
   allowSelfUpdate ? false,
   updateHint ? "update your blood-nix flake input",
 }: let
@@ -17,7 +18,10 @@
   cc = callPackage ./cc.nix {inherit clang;};
   linker = callPackage ../lld.nix {inherit lld;};
   fallbackPath = lib.makeBinPath ([git linker] ++ lib.optionals isLinux [cc]);
-  unwrapped = callPackage ./unwrapped.nix {inherit blood-skill fallbackPath release;};
+  unwrapped =
+    if fromSource
+    then callPackage ./source-unwrapped.nix {inherit cc fallbackPath release;}
+    else callPackage ./unwrapped.nix {inherit blood-skill fallbackPath release;};
   defaultCC = "${cc}/bin/clang";
   defaultSDK = lib.optionalString isDarwin apple-sdk.sdkroot;
   wasmCC =
@@ -30,7 +34,10 @@
     else "refused";
 in
   stdenvNoCC.mkDerivation (finalAttrs: {
-    pname = "blood";
+    pname =
+      if fromSource
+      then "blood-source"
+      else "blood";
     inherit (release) version;
 
     dontUnpack = true;
@@ -81,7 +88,13 @@ in
       changelog = "https://github.com/anomalyco/blood/releases/tag/v${finalAttrs.version}";
       license = lib.licenses.mit;
       mainProgram = "blood";
-      platforms = release.systems;
-      sourceProvenance = [lib.sourceTypes.binaryNativeCode];
+      platforms =
+        if fromSource
+        then builtins.attrNames (release.seed.hashes or {})
+        else release.systems;
+      sourceProvenance =
+        if fromSource
+        then [lib.sourceTypes.fromSource]
+        else [lib.sourceTypes.binaryNativeCode];
     };
   })

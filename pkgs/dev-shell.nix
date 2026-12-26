@@ -14,6 +14,7 @@
   lockFile ? null,
   toolchain ? null,
   allowOldToolchain ? false,
+  fromSource ? false,
   seedDeps ? true,
   packages ? [],
   shellHook ? "",
@@ -22,7 +23,7 @@
 } @ args: let
   inherit (import ./lock.nix {inherit lib;}) isLocal officialUrl projectManifests readLock;
 
-  compiler = selectBlood {inherit allowOldToolchain blood lockFile src toolchain;};
+  compiler = selectBlood {inherit allowOldToolchain blood fromSource lockFile src toolchain;};
 
   lock = readLock {inherit lockFile src;};
   fromAnotherRelease = dep: dep.url == officialUrl && lib.hasPrefix "refs/tags/v" dep.ref && dep.ref != "refs/tags/v${compiler.version}";
@@ -55,7 +56,7 @@
 in
   mkShellNoCC (
     {BLOOD_NIX_SKILL = compiler.skill;}
-    // removeAttrs args ["allowOldToolchain" "blood" "lockFile" "seedDeps" "src" "toolchain"]
+    // removeAttrs args ["allowOldToolchain" "blood" "fromSource" "lockFile" "seedDeps" "src" "toolchain"]
     // {
       packages =
         [compiler (compiler.lld or (callPackage ./lld.nix {})) git]

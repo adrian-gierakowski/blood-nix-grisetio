@@ -6,6 +6,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Projects can opt into a source-built release through `fromSource` with the pinned upstream bootstrap seed.
 - `fetchBloodDeps` builds a locked package cache independently of the classic builder. Compiler packages expose `stdStorePath` for tools that need the sealed standard library.
 
 ### Fixed

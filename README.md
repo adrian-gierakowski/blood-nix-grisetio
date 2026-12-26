@@ -300,6 +300,10 @@ The result is a derivation for a Blood package cache with the receipts Blood pro
 
 The compiler exposes `blood.source` and the relative path `blood.stdStorePath`. Use `"${blood}/${blood.stdStorePath}"` when a tool needs the sealed standard library explicitly.
 
+### Build the selected compiler from source
+
+Pass `fromSource = true` to `selectBlood`, `buildBloodPackage`, `fetchBloodDeps` or `mkDevShell` to build the selected release from its verified source and pinned release seed. Compiler selection and the security floor still apply. The source option requires a seed for the host platform. Use `blood-nix.legacyPackages.${system}.blood-source` for the default version built this way, or run `just check-source-package` in a checkout to build and test a small application with it.
+
 ## Pin a specific Blood release
 
 `blood` is the default release. Every attested release stays available from `v0.0.19` on:

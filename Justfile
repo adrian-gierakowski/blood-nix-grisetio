@@ -120,6 +120,10 @@ verify-source version="":
     report=$(nix build --no-link --print-out-paths --print-build-logs "{{ flake }}#$blood.tests.source")
     cat "$report/summary.md"
 
+[doc("Build and exercise the default compiler built from its attested source")]
+check-source-package:
+    nix build --no-link --print-build-logs '{{ flake }}#blood-source.tests.smoke'
+
 [doc("Report what a pinned release ships that an older one does not (default: the default release and the one pinned before it)")]
 upstream-diff version="" previous="":
     #!/usr/bin/env bash

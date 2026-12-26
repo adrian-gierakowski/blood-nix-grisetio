@@ -27,7 +27,7 @@
   sameDerivations = expected: actual:
     lib.mapAttrs (_: drvPath) (builtins.intersectAttrs expected actual) == lib.mapAttrs (_: drvPath) expected;
 
-  releaseAliases = removeAttrs legacyPackages ["bloodReleases"];
+  releaseAliases = removeAttrs legacyPackages ["bloodReleases" "blood-source"];
   flakePackages = self.packages.${system};
   nonFlakePackages = nonFlake // {default = nonFlake.blood;};
   overlayPackages = removeAttrs flakePackages ["default" "update"];
