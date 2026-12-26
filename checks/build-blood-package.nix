@@ -13,6 +13,7 @@
   stdenv,
   testers,
   wasmtime,
+  writeShellScriptBin,
   zlib,
 }: let
   inherit (stdenv.hostPlatform) isLinux;
@@ -219,6 +220,29 @@
     depsHash = "sha256-cmkFpvwmBgY1kIAirbbEsKmzjbatauBAXOgThowIay0=";
     env.BLOOD_PKG_ALLOW_LOCAL = "1";
   };
+  unpinned = cache:
+    cache.overrideAttrs {
+      outputHash = null;
+      outputHashAlgo = null;
+      outputHashMode = null;
+    };
+  missingFetchLock = testers.testBuildFailure (unpinned (fetchBloodDeps (app // {depsHash = lib.fakeHash;})));
+  rewritingCompiler =
+    (writeShellScriptBin "blood" ''
+      ${lib.getExe blood} "$@"
+      status=$?
+      if [ "$status" != 0 ]; then exit "$status"; fi
+      printf '\n' >> package.lock
+    '')
+    // {inherit (blood) version;};
+  rewrittenFetchLock = testers.testBuildFailure (unpinned (fetchBloodDeps {
+    pname = "rewritten-fetch-lock";
+    version = "0.1.0";
+    src = lockedGitApp blood;
+    blood = rewritingCompiler;
+    depsHash = lib.fakeHash;
+    env.BLOOD_PKG_ALLOW_LOCAL = "1";
+  }));
 
   officialRepository =
     runCommand "blood-official-repository" {
@@ -446,6 +470,8 @@ in
       grep -Fq 'passed=0 failed=1' ${failingTest}/testBuildFailure.log
       grep -Fq 'lint[unused_local]' ${failingLint}/testBuildFailure.log
       grep -Fq 'Set lockFile = ./package.lock' ${unreadableLock}/testBuildFailure.log
+      grep -Fq 'package.lock is missing' ${missingFetchLock}/testBuildFailure.log
+      grep -Fq 'blood pkg fetch changed package.lock' ${rewrittenFetchLock}/testBuildFailure.log
       test ${lockedOfficial.blood.version} = 0.0.21
       test ${generatedSource.blood.version} = 0.0.22
       for app in ${lib.concatMapStringsSep " " lib.getExe [lockedOfficial redirectedOfficial redirectedToolchain generatedSource defaultRelease]}; do

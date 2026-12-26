@@ -8,7 +8,6 @@
   stdenvNoCC,
   writeText,
   offlineDeps ? callPackage ./offline-deps.nix {},
-  fetchBloodDeps ? callPackage ./fetch-deps.nix {inherit cacert offlineDeps selectBlood stdenvNoCC writeText;},
 }: {
   pname,
   version,
@@ -36,6 +35,7 @@
   ...
 } @ args: let
   inherit (import ../lock.nix {inherit lib;}) readLock;
+  fetchBloodDeps = callPackage ./fetch-deps.nix {inherit cacert offlineDeps selectBlood stdenvNoCC writeText;};
 
   compiler = selectBlood {inherit allowOldToolchain blood fromSource lockFile src toolchain;};
 
