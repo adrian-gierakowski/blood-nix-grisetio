@@ -10,11 +10,14 @@
 }: let
   inherit (stdenvNoCC.hostPlatform) isDarwin isLinux system;
   seedArchive = release.seedArchive system;
-  seedPlatform = {
-    x86_64-linux = "linux-x86_64";
-    aarch64-linux = "linux-arm64";
-    aarch64-darwin = "macos-arm64";
-  }.${system};
+  seedPlatform =
+    {
+      x86_64-linux = "linux-x86_64";
+      aarch64-linux = "linux-arm64";
+      aarch64-darwin = "macos-arm64";
+    }.${
+      system
+    };
 in
   stdenvNoCC.mkDerivation {
     pname = "blood-source-unwrapped";
