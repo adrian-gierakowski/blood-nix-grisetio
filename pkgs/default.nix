@@ -11,8 +11,14 @@
   release = releases.${pins.default};
 
   packageRelease = release: let
-    blood-skill = callPackage ./blood-skill {inherit release;};
-    baseBlood = callPackage ./blood {inherit release blood-skill selectBlood;};
+    blood-skill = callPackage ./blood-skill {
+      inherit release;
+      staged = null;
+    };
+    baseBlood = callPackage ./blood {
+      inherit release blood-skill selectBlood;
+      fromSource = false;
+    };
   in
     baseBlood
     // {

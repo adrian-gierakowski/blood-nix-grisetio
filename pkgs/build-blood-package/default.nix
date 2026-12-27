@@ -27,6 +27,7 @@
   extraBuildFlags ? [],
   extraTestFlags ? [],
   depsHash ? null,
+  pkgCache ? null,
   nativeBuildInputs ? [],
   buildInputs ? [],
   env ? {},
@@ -99,12 +100,16 @@
     install -m644 ${writeText "package.lock" (builtins.readFile lock.file)} package.lock
   '';
 
-  bloodDeps = fetchBloodDeps (args
-    // {
-      inherit version;
-      blood = compiler;
-      fromSource = false;
-    });
+  bloodDeps =
+    if pkgCache != null
+    then pkgCache
+    else
+      fetchBloodDeps (args
+        // {
+          inherit version;
+          blood = compiler;
+          fromSource = false;
+        });
 in
   clangStdenv.mkDerivation (
     {
@@ -123,6 +128,7 @@ in
       "extraTestFlags"
       "fromSource"
       "lockFile"
+      "pkgCache"
       "release"
       "target"
       "toolchain"

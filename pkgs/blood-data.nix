@@ -15,7 +15,8 @@
       then ""
       else head shebang
     else withoutBom;
-  lexeme = ''(//[^${lineBreak}]*|"""([^"]|"[^"]|""[^"])*"""|r"[^"]*"|r#"([^"]|"+[^"#])*"+#|"([^"\\]|\\.)*"|[][(){},:${lineBreak}]|[^][(){},:"/[:space:]]+)'';
+  separatedVariant = ''[.]([[:space:]]|//[^${lineBreak}]*)+((r#)?[[:alpha:]_][[:alnum:]_]*)'';
+  lexeme = ''(//[^${lineBreak}]*|"""([^"]|"[^"]|""[^"])*"""|r"[^"]*"|r#"([^"]|"+[^"#])*"+#|"([^"\\]|\\.)*"|${separatedVariant}|[][(){},:${lineBreak}]|[^][(){},:"/[:space:]]+)'';
   tokens = concatMap (
     piece:
       if !isString piece
@@ -115,6 +116,7 @@
     inherit (state) frame isSeparated line;
     refuse = refuseAt line;
     spelling = token.text;
+    variant = match separatedVariant spelling;
     ready =
       if frame.value != null && !isSeparated
       then refuse "expected a comma or a line break before `${spelling}`"
@@ -173,7 +175,13 @@
         frame = ready // {name = unraw spelling;};
         isSeparated = false;
       }
-      else receive {word = spelling;};
+      else
+        receive {
+          word =
+            if variant == null
+            then spelling
+            else ".${elemAt variant 1}";
+        };
     next = state // change // {line = line + length (lib.splitString "\n" (token.text or "")) - 1;};
   in
     builtins.seq next.line (builtins.seq (length next.frame.items) next);

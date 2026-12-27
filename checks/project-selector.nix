@@ -159,6 +159,10 @@
     in
       expect false (fetchedBy pinned == fetchedBy blood.version);
     testNoLockedDeps = expect null (buildBloodPackage (app ../templates/app)).bloodDeps;
+    testExplicitCacheTakesPrecedence = expect unbuildable (dependencies {
+      lockFile = locks + "/file-url.lock";
+      pkgCache = unbuildable;
+    });
     testCompilerWithoutLldEvaluates = let
       customBlood = removeAttrs blood ["lld"];
     in
@@ -169,6 +173,12 @@
 
     testShellSkill = expect "${bloodReleases.${pinned}.skill}" "${pinnedShell.BLOOD_NIX_SKILL}";
     testShellDefaultSkill = expect "${blood.skill}" "${(mkDevShell {}).BLOOD_NIX_SKILL}";
+    testShellExplicitCache = expect [unbuildable null] (map (seedDeps:
+      (mkDevShell {
+        inherit seedDeps;
+        src = unbuildable;
+        pkgCache = unbuildable;
+      }).bloodDeps) [true false]);
     testNightlyShell = expect true (lib.isString
       (mkDevShell {
         blood = blood-nightly;
@@ -317,7 +327,12 @@
       name: "a", rev: "v1", hash: "${treeHash}",
       test_only: ((false)), caps: ([.r#Net, (r#Fs)]), allow_ffi: (true)
     ''));
-    testLockRejectsBadDependencyFields = expect (lib.replicate 10 true) (map
+    testLockAcceptedWithSplitCapability = expect ["v1"] (map (dep: dep.rev) (lockWith ''
+      name: "a", rev: "v1", hash: "${treeHash}", caps: [.
+        Net, . // another capability
+        r#Fs]
+    ''));
+    testLockRejectsBadDependencyFields = expect (lib.replicate 11 true) (map
       (field: !(builtins.tryEval (builtins.length (lockWith ''name: "a", rev: "v1", hash: "${treeHash}", ${field}''))).success)
       [
         ''version: 1''
@@ -325,6 +340,7 @@
         ''caps: ["Net"]''
         ''caps: [.Unexpected]''
         ''caps: [.r#Unexpected]''
+        "caps: [.\n Unexpected]"
         ''allow_ffi: 0''
         ''allow_ffi: (true, false)''
         ''allow_callbacks: [test]''
@@ -483,6 +499,13 @@
         test ! -e relative-override
         test ! -e relative-pkg-override
       done
+      (
+        export BLOOD_PKG_CACHE="$PWD/checkout-cache"
+        ! enter 2>"$TMPDIR/checkout-cache.log"
+        test "$BLOOD_PKG_CACHE" = "$PWD/checkout-cache"
+        test ! -e "$BLOOD_PKG_CACHE"
+      )
+      grep -F 'not a usable absolute cache path' "$TMPDIR/checkout-cache.log"
     '';
   };
   seededDefaultFallbackShell = enterShell "seeded-default-fallback" defaultReleaseProject.source defaultReleaseShell ''

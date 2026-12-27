@@ -142,6 +142,7 @@ This builds the `entry` from `package.blood` in release mode, runs `blood check`
 | `extraBuildFlags` | `[]` | More `blood build` arguments |
 | `extraTestFlags` | `[]` | More `blood test` arguments |
 | `depsHash` | `null` | One hash for all external packages, if Nix can't use [`package.lock`](#external-dependencies) |
+| `pkgCache` | `null` | An existing Blood dependency cache to copy instead of fetching dependencies |
 | `toolchain` | `null` | Blood version to use, as an `"X.Y.Z"` string. It wins over the version that the project [pins](#compiler-version). |
 | `lockFile` | `null` | A `package.lock` to use instead of the one in `src`. With `depsHash`, only the version comes from it. |
 | `allowOldToolchain` | `false` | Allow a version below Blood's security floor |
@@ -250,7 +251,7 @@ The shell leaves the packages to `blood pkg fetch` in these cases:
 - A package in the lock has no commit hash or no `https://` URL.
 - The lock pins Blood's own packages to a different release than the shell's compiler. Run `blood pkg update` instead.
 
-To turn this off, set `seedDeps = false`. You need that if a package comes from a private repository, because Nix can't download it and the shell won't open.
+To turn this off, set `seedDeps = false`. For a private repository, you can pass an existing Blood package cache as `pkgCache`. The shell seeds its writable cache from that directory and keeps existing entries.
 
 ### Compiler version
 

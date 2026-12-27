@@ -38,6 +38,8 @@
       pins = {};
       release = {version = "9.9.9";};
       version = "9.9.9";
+      staged = pkgs.hello;
+      fromSource = true;
     });
   project = {src = ../templates/app;};
   projectDerivations = {
@@ -88,7 +90,7 @@ in
   assert lib.assertMsg (lib.all (sameDerivations overlayPackages) [
     (import ../default.nix {pkgs = pkgsWithUnrelatedNames;})
     (self.overlays.default pkgsWithUnrelatedNames pkgs)
-  ]) "an unrelated pkgs.pins, pkgs.release or pkgs.version changes the packages";
+  ]) "unrelated overlay attributes change the packages";
   assert lib.assertMsg (projectDerivations nonFlake == projectDerivations self.lib.${system}) "default.nix's builders differ from the flake's";
   assert lib.assertMsg (lib.all (release: hasSeed release || refuses release.tests.source) (builtins.attrValues bloodReleases)) "tests.source evaluates for a release that pins no seed for ${system}";
   assert lib.assertMsg (lib.all seedArchiveMatchesPin (builtins.attrNames bloodReleases)) "a seed's archive differs from the release that the seed names";

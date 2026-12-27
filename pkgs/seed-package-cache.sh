@@ -24,6 +24,19 @@ valid_v1_path() {
   [[ "/$trimmed/" != */./* && "/$trimmed/" != */../* ]] || return 1
 }
 
+outside_checkout() {
+  local parent="$1" suffix="" checkout resolved
+  while [[ ! -e "$parent" && ! -L "$parent" && "$parent" != "/" ]]; do
+    suffix="/${parent##*/}$suffix"
+    parent="${parent%/*}"
+    parent="${parent:-/}"
+  done
+  resolved="$(cd -P -- "$parent" && pwd -P)" || return 1
+  checkout="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+  checkout="$(cd -P -- "$checkout" && pwd -P)" || return 1
+  [[ "$checkout" == "/" || "${resolved%/}$suffix/" != "${checkout%/}/"* ]]
+}
+
 usable_v1_dir() {
   local dir parent
   dir="$(trim_slashes "$1")"
@@ -57,13 +70,13 @@ case "$layout" in
     ;;
   v1)
     if [[ -n "${BLOOD_PKG_CACHE:-}" ]]; then
-      if ! valid_v1_path "$BLOOD_PKG_CACHE" || ! usable_v1_dir "$BLOOD_PKG_CACHE"; then
+      if ! valid_v1_path "$BLOOD_PKG_CACHE" || ! usable_v1_dir "$BLOOD_PKG_CACHE" || ! outside_checkout "$BLOOD_PKG_CACHE"; then
         echo "mkDevShell: BLOOD_PKG_CACHE is not a usable absolute cache path." >&2
         exit 1
       fi
       cache="$(trim_slashes "$BLOOD_PKG_CACHE")"
     elif [[ -n "${BLOOD_CACHE_DIR:-}" ]]; then
-      if ! valid_v1_path "$BLOOD_CACHE_DIR" || ! usable_v1_tree "$BLOOD_CACHE_DIR"; then
+      if ! valid_v1_path "$BLOOD_CACHE_DIR" || ! usable_v1_tree "$BLOOD_CACHE_DIR" || ! outside_checkout "$BLOOD_CACHE_DIR"; then
         echo "mkDevShell: BLOOD_CACHE_DIR is not a usable absolute cache path." >&2
         exit 1
       fi
@@ -79,7 +92,7 @@ case "$layout" in
           root="$(trim_slashes "$HOME")/.cache/blood"
         fi
       fi
-      if [[ -z "$root" ]] || ! usable_v1_dir "$root"; then
+      if [[ -z "$root" ]] || ! usable_v1_dir "$root" || ! outside_checkout "$root"; then
         root="/tmp/blood-cache-$(id -u)"
       fi
       if ! usable_v1_tree "$root"; then
@@ -99,7 +112,7 @@ package_trees=("$seed"/[!.]*)
 receipts=("$seed"/.[!.]*)
 missing=()
 for entry in "${package_trees[@]}" "${receipts[@]}"; do
-  if [[ ! -e "$cache/${entry##*/}" ]]; then
+  if [[ ! -e "$cache/${entry##*/}" && ! -L "$cache/${entry##*/}" ]]; then
     missing+=("$entry")
   fi
 done
@@ -112,7 +125,7 @@ if ((${#missing[@]})); then
   find "$staged" -type d -exec chmod 0755 {} +
   for entry in "${missing[@]}"; do
     name="${entry##*/}"
-    if ! problem="$(mv -T "$staged/$name" "$cache/$name" 2>&1)" && [[ ! -e "$cache/$name" ]]; then
+    if ! problem="$(mv -T -n "$staged/$name" "$cache/$name" 2>&1)" && [[ ! -e "$cache/$name" && ! -L "$cache/$name" ]]; then
       echo "$problem" >&2
       exit 1
     fi

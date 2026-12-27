@@ -16,6 +16,7 @@
   allowOldToolchain ? false,
   fromSource ? false,
   seedDeps ? true,
+  pkgCache ? null,
   packages ? [],
   shellHook ? "",
   passthru ? {},
@@ -46,7 +47,11 @@
     else null
   );
   bloodDeps =
-    if seedDeps && attempt.success
+    if !seedDeps
+    then null
+    else if pkgCache != null
+    then pkgCache
+    else if attempt.success
     then attempt.value
     else null;
   cacheLayout =
@@ -56,7 +61,7 @@
 in
   mkShellNoCC (
     {BLOOD_NIX_SKILL = compiler.skill;}
-    // removeAttrs args ["allowOldToolchain" "blood" "fromSource" "lockFile" "seedDeps" "src" "toolchain"]
+    // removeAttrs args ["allowOldToolchain" "blood" "fromSource" "lockFile" "pkgCache" "seedDeps" "src" "toolchain"]
     // {
       packages =
         [compiler (compiler.lld or (callPackage ./lld.nix {})) git]
@@ -64,7 +69,7 @@ in
         ++ packages;
       shellHook =
         lib.optionalString (bloodDeps != null) ''
-          bash ${./seed-package-cache.sh} ${bloodDeps} ${bloodDeps.refusal} ${cacheLayout} || echo "mkDevShell: could not fill Blood's package cache. Run \`blood pkg fetch\`." >&2
+          bash ${./seed-package-cache.sh} ${lib.escapeShellArg "${bloodDeps}"} ${lib.escapeShellArg "${bloodDeps.refusal or "/dev/null"}"} ${cacheLayout} || echo "mkDevShell: could not fill Blood's package cache. Run \`blood pkg fetch\`." >&2
         ''
         + shellHook;
       passthru =
