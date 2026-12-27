@@ -33,7 +33,7 @@ in
     build-blood-package = callPackage ./build-blood-package.nix {
       inherit blood;
       inherit (self.legacyPackages.${system}) bloodReleases;
-      inherit (self.lib.${system}) buildBloodPackage fetchBloodDeps;
+      inherit (self.lib.${system}) buildBloodPackage fetchBloodDeps mkDevShell;
       devShell = self.devShells.${system}.default;
     };
     editors = callPackage ./editors.nix {inherit blood blood-nvim blood-vscode blood-zed tree-sitter-blood;};

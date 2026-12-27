@@ -8,6 +8,7 @@
   callPackage,
   devShell,
   git,
+  mkDevShell,
   mkShell,
   python3,
   runCommand,
@@ -442,6 +443,55 @@
     '';
   gitReferenceCache = fixtureCache "blood-git-reference-cache" false;
   gitMirrorCache = fixtureCache "blood-git-mirror-cache" true;
+  workspaceCacheShell = (mkDevShell {pkgCache = gitMirrorCache;}).overrideAttrs {
+    name = "blood-workspace-cache-shell";
+    buildPhase = ''
+      export HOME="$TMPDIR/home" BLOOD_OFFLINE=1 BLOOD_PKG_ALLOW_LOCAL=1
+      mkdir -p "$HOME" workspace/app workspace/sandbox
+      cp -r --no-preserve=mode ${./fixtures/git-deps/project}/. workspace/
+      cd workspace
+      substituteInPlace package.lock app/package.blood \
+        --replace-fail https://example.com/packages.git ${localFixtureUrl}
+      cp -r --no-preserve=mode app/. sandbox/
+      cp package.lock sandbox/
+      git init --quiet app
+      git init --quiet sandbox
+      workspace="$PWD"
+      enter() {
+        eval "$shellHook"
+      }
+      (
+        cd app
+        export BLOOD_PKG_CACHE="$workspace/member-cache"
+        enter 2>diagnostic
+        grep -F 'BLOOD_PKG_CACHE is not a usable absolute cache path' diagnostic
+        test ! -e "$BLOOD_PKG_CACHE"
+        unset BLOOD_PKG_CACHE
+        export XDG_CACHE_HOME="$TMPDIR/member-xdg"
+        enter
+        diff -r ${gitMirrorCache} "$XDG_CACHE_HOME/blood/v1/pkgs"
+        blood pkg fetch --offline
+      )
+      (
+        cd sandbox
+        export XDG_CACHE_HOME="$workspace/standalone-xdg"
+        enter
+        diff -r ${gitMirrorCache} "$XDG_CACHE_HOME/blood/v1/pkgs"
+        blood pkg fetch --offline
+        for variable in BLOOD_PKG_CACHE BLOOD_CACHE_DIR; do
+          (
+            export "$variable=$workspace/$variable"
+            destination="$workspace/$variable"
+            if [ "$variable" = BLOOD_CACHE_DIR ]; then destination="$destination/v1/pkgs"; fi
+            enter
+            diff -r ${gitMirrorCache} "$destination"
+            blood pkg fetch --offline
+          )
+        done
+      )
+      touch "$out"
+    '';
+  };
   incompleteTree =
     testers.testBuildFailure
     (buildGitDependent "incomplete-tree" (source: fetchFromFixture source // {tree = gitPackagesAt "v0.1.0";})).bloodDeps;
@@ -463,6 +513,7 @@ in
   assert fetchBloodDeps app == null && native.bloodDeps == null;
     runCommand "build-blood-package-check" {
       nativeBuildInputs = [python3 wasmtime];
+      inherit workspaceCacheShell;
     } ''
       export HOME="$TMPDIR"
       printf '%s\n' configure build check fixup | cmp - ${withCustomPhases}/phases

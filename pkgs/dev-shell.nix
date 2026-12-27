@@ -4,8 +4,11 @@
   clang,
   git,
   mkShellNoCC,
+  python3,
   selectBlood,
   stdenvNoCC,
+  tree-sitter-blood,
+  writeShellScript,
   writeText,
   offlineDeps ? callPackage ./build-blood-package/offline-deps.nix {},
 }: {
@@ -58,6 +61,15 @@
     if lib.versionAtLeast compiler.version "0.0.23"
     then "v1"
     else "flat";
+  workspaceParser = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [../checks/grammars.py ./workspace_membership.py];
+  };
+  parserPython = python3.withPackages (ps: [ps.tree-sitter]);
+  workspaceMembership = writeShellScript "blood-workspace-membership" ''
+    export PYTHONPATH=${workspaceParser}/checks
+    exec ${lib.getExe parserPython} -s -B ${workspaceParser}/pkgs/workspace_membership.py ${tree-sitter-blood} "$@"
+  '';
 in
   mkShellNoCC (
     {BLOOD_NIX_SKILL = compiler.skill;}
@@ -69,7 +81,7 @@ in
         ++ packages;
       shellHook =
         lib.optionalString (bloodDeps != null) ''
-          bash ${./seed-package-cache.sh} ${lib.escapeShellArg "${bloodDeps}"} ${lib.escapeShellArg "${bloodDeps.refusal or "/dev/null"}"} ${cacheLayout} || echo "mkDevShell: could not fill Blood's package cache. Run \`blood pkg fetch\`." >&2
+          bash ${./seed-package-cache.sh} ${lib.escapeShellArg "${bloodDeps}"} ${lib.escapeShellArg "${bloodDeps.refusal or "/dev/null"}"} ${cacheLayout}${lib.optionalString (cacheLayout == "v1") " ${workspaceMembership}"} || echo "mkDevShell: could not fill Blood's package cache. Run \`blood pkg fetch\`." >&2
         ''
         + shellHook;
       passthru =

@@ -6,7 +6,7 @@ seed="$1"
 refusal="$2"
 layout="$3"
 
-if [[ -z "$seed" || ! -d "$seed" ]] || ! seed_root="$(cd -P -- "$seed" && pwd -P)" || [[ "$seed_root" == "/" ]]; then
+if [[ -z "$seed" || ! -d "$seed" || ! -r "$seed" || ! -x "$seed" || "$seed" -ef / ]]; then
   echo "mkDevShell: the seed package cache must be a directory other than the filesystem root." >&2
   exit 1
 fi
@@ -30,11 +30,18 @@ valid_v1_path() {
 }
 
 project_root() {
-  local dir="$1" package=""
+  local dir="$1" package="" workspace membership
   while :; do
-    if [[ -f "${dir%/}/workspace.blood" ]]; then
-      printf '%s' "$dir"
-      return
+    workspace="${dir%/}/workspace.blood"
+    if [[ -L "$workspace" || ( -e "$workspace" && ! -d "$workspace" ) ]]; then
+      membership=workspace
+      if [[ -f "$workspace" && ! -L "$workspace" ]]; then
+        membership="$("$workspace_membership" "$workspace" "${package#"${dir%/}/"}" 2>/dev/null)" || membership=workspace
+      fi
+      case "$membership" in
+        workspace) printf '%s' "$dir"; return ;;
+        standalone) printf '%s' "$package"; return ;;
+      esac
     fi
     if [[ -z "$package" && -f "${dir%/}/package.blood" ]]; then
       package="$dir"
@@ -97,6 +104,7 @@ case "$layout" in
     cache="${BLOOD_PKG_CACHE:-$user_cache/pkgs}"
     ;;
   v1)
+    workspace_membership="$4"
     project="$(project_root "$(pwd -P)")"
     if [[ -n "${BLOOD_PKG_CACHE:-}" ]]; then
       if ! valid_v1_path "$BLOOD_PKG_CACHE" || ! usable_v1_dir "$BLOOD_PKG_CACHE" || ! outside_checkout "$BLOOD_PKG_CACHE"; then

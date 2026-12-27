@@ -527,9 +527,8 @@
     diff -r ${defaultReleaseShell.bloodDeps} "$XDG_CACHE_HOME/blood/v1/pkgs"
     blood pkg fetch --offline
     export BLOOD_CACHE_DIR="$XDG_CACHE_HOME/explicit"
-    if bash ${../pkgs/seed-package-cache.sh} ${defaultReleaseShell.bloodDeps} /dev/null v1; then
-      exit 1
-    fi
+    enter 2>diagnostic
+    grep -F 'BLOOD_CACHE_DIR is not a usable absolute cache path' diagnostic
     test ! -e "$BLOOD_CACHE_DIR"
   '';
   seedPathCheck = runCommand "blood-shell-seed-path-check" {} ''
@@ -539,14 +538,15 @@
     mkdir project
     cd project
     mkdir empty
-    for seed in "" "$PWD/nonexistent" /; do
-      if bash ${../pkgs/seed-package-cache.sh} "$seed" /dev/null v1 2>diagnostic; then
+    ln -s / root-link
+    for seed in "" "$PWD/nonexistent" / // //./ /usr/.. "$PWD/root-link"; do
+      if bash ${../pkgs/seed-package-cache.sh} "$seed" /dev/null v1 false 2>diagnostic; then
         exit 1
       fi
       grep -F 'seed package cache must be a directory' diagnostic
       test ! -e "$BLOOD_PKG_CACHE"
     done
-    bash ${../pkgs/seed-package-cache.sh} "$PWD/empty" /dev/null v1
+    bash ${../pkgs/seed-package-cache.sh} "$PWD/empty" /dev/null v1 false
     test ! -e "$BLOOD_PKG_CACHE"
     touch "$out"
   '';
