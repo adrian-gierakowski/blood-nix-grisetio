@@ -199,7 +199,9 @@
     };
   withAnyDepsHash = package:
     package.overrideAttrs (previous: {
-      bloodDeps = unpinned previous.bloodDeps;
+      bloodDeps = previous.bloodDeps.overrideAttrs {
+        fetchedDeps = unpinned previous.bloodDeps;
+      };
     });
   dependent = withAnyDepsHash (buildLockedGitApp {
     compiler = blood;
@@ -209,7 +211,7 @@
     compiler = bloodReleases."0.0.22";
     depsHash = "sha256-cmkFpvwmBgY1kIAirbbEsKmzjbatauBAXOgThowIay0=";
   };
-  directFixedDeps = fetchBloodDeps {
+  historicalCache = {
     pname = "locked-git-app";
     version = "0.1.0";
     src = lockedGitApp bloodReleases."0.0.22";
@@ -217,8 +219,18 @@
     depsHash = "sha256-cmkFpvwmBgY1kIAirbbEsKmzjbatauBAXOgThowIay0=";
     env.BLOOD_PKG_ALLOW_LOCAL = "1";
   };
+  directFixedDeps = fetchBloodDeps historicalCache;
+  expectMissingLockWithCachedDeps = override: let
+    withoutLock = fetchBloodDeps (historicalCache // override);
+  in
+    assert withoutLock.fixedOutput.outPath == directFixedDeps.fixedOutput.outPath;
+      testers.testBuildFailure (withoutLock.overrideAttrs {
+        fetchedDeps = directFixedDeps.fixedOutput;
+      });
+  missingCachedLock = expectMissingLockWithCachedDeps {src = app.src;};
+  removedCachedLock = expectMissingLockWithCachedDeps {postPatch = "rm package.lock";};
   unpinned = cache:
-    cache.overrideAttrs {
+    cache.fixedOutput.overrideAttrs {
       outputHash = null;
       outputHashAlgo = null;
       outputHashMode = null;
@@ -485,6 +497,8 @@ in
       grep -Fq 'lint[unused_local]' ${failingLint}/testBuildFailure.log
       grep -Fq 'Set lockFile = ./package.lock' ${unreadableLock}/testBuildFailure.log
       grep -Fq 'package.lock is missing' ${missingFetchLock}/testBuildFailure.log
+      grep -Fq 'package.lock is missing' ${missingCachedLock}/testBuildFailure.log
+      grep -Fq 'package.lock is missing' ${removedCachedLock}/testBuildFailure.log
       grep -Fq 'blood pkg fetch changed package.lock' ${rewrittenFetchLock}/testBuildFailure.log
       test ${lockedOfficial.blood.version} = 0.0.21
       test ${generatedSource.blood.version} = 0.0.22

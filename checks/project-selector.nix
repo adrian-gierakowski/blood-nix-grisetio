@@ -5,7 +5,7 @@
   runCommand,
 }: let
   inherit (pkgs.stdenv.hostPlatform) isLinux system;
-  inherit (self.legacyPackages.${system}) bloodReleases;
+  inherit (self.legacyPackages.${system}) blood-nightly bloodReleases;
   inherit (self.lib.${system}) buildBloodPackage mkDevShell selectBlood;
   inherit (self.packages.${system}) blood;
   inherit (import ../pkgs/lock.nix {inherit lib;}) parseLock parseToolchain readLock;
@@ -155,7 +155,7 @@
         (dependencies {
           blood = bloodReleases.${release};
           depsHash = lib.fakeHash;
-        }).outPath;
+        }).fixedOutput.outPath;
     in
       expect false (fetchedBy pinned == fetchedBy blood.version);
     testNoLockedDeps = expect null (buildBloodPackage (app ../templates/app)).bloodDeps;
@@ -169,6 +169,11 @@
 
     testShellSkill = expect "${bloodReleases.${pinned}.skill}" "${pinnedShell.BLOOD_NIX_SKILL}";
     testShellDefaultSkill = expect "${blood.skill}" "${(mkDevShell {}).BLOOD_NIX_SKILL}";
+    testNightlyShell = expect true (lib.isString
+      (mkDevShell {
+        blood = blood-nightly;
+        src = ../templates/app;
+      }).drvPath);
     testShellInputs = expect [true true] [
       (lib.elem pkgs.hello pinnedShell.nativeBuildInputs)
       (lib.elem (lib.getDev pkgs.zlib) pinnedShell.buildInputs)
@@ -308,14 +313,20 @@
       name: "a", rev: "v1", hash: "${treeHash}", version: "0.1.0",
       test_only: true, caps: [.Fs, Net], allow_ffi: true, allow_callbacks: ["handle"]
     ''));
-    testLockRejectsBadDependencyFields = expect (lib.replicate 8 true) (map
+    testLockAcceptedWithRawCapabilitiesAndGrouping = expect ["v1"] (map (dep: dep.rev) (lockWith ''
+      name: "a", rev: "v1", hash: "${treeHash}",
+      test_only: ((false)), caps: ([.r#Net, (r#Fs)]), allow_ffi: (true)
+    ''));
+    testLockRejectsBadDependencyFields = expect (lib.replicate 10 true) (map
       (field: !(builtins.tryEval (builtins.length (lockWith ''name: "a", rev: "v1", hash: "${treeHash}", ${field}''))).success)
       [
         ''version: 1''
         ''test_only: "true"''
         ''caps: ["Net"]''
         ''caps: [.Unexpected]''
+        ''caps: [.r#Unexpected]''
         ''allow_ffi: 0''
+        ''allow_ffi: (true, false)''
         ''allow_callbacks: [test]''
         ''deps: [""]''
         ''unexpected: true''

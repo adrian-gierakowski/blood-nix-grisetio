@@ -37,19 +37,27 @@
     args;
   depsAttrs = {name = "${pname}-${version}-blood-${compiler.version}-deps";} // import ./deps-attrs.nix env // sourceAttrs;
 
-  fetchedDeps = stdenvNoCC.mkDerivation (depsAttrs
+  fixedAttrs =
+    depsAttrs
     // {
       inherit src;
       nativeBuildInputs = [compiler];
+      env = depsAttrs.env // {GIT_SSL_CAINFO = "${cacert}/etc/ssl/certs/ca-bundle.crt";};
+    };
+  requireLock = ''
+    if [ ! -f package.lock ]; then
+      echo "fetchBloodDeps: package.lock is missing. Run blood pkg lock and include it in the source after patches." >&2
+      exit 1
+    fi
+  '';
+  fetchedDeps = stdenvNoCC.mkDerivation (fixedAttrs
+    // {
       installPhase = ''
         runHook preInstall
         export HOME="$TMPDIR/blood-home"
         mkdir -p "$HOME"
         rm -rf .blood
-        if [ ! -f package.lock ]; then
-          echo "fetchBloodDeps: package.lock is missing. Run blood pkg lock and include it in the source after patches." >&2
-          exit 1
-        fi
+        ${requireLock}
         cp package.lock "$TMPDIR/blood-package.lock"
         fetchStatus=0
         BLOOD_PKG_CACHE="$out" blood pkg fetch || fetchStatus=$?
@@ -62,7 +70,6 @@
         rm -rf "$out/git"
         runHook postInstall
       '';
-      env = depsAttrs.env // {GIT_SSL_CAINFO = "${cacert}/etc/ssl/certs/ca-bundle.crt";};
       impureEnvVars = lib.fetchers.proxyImpureEnvVars;
       outputHashMode = "recursive";
       outputHashAlgo =
@@ -71,9 +78,19 @@
         else null;
       outputHash = depsHash;
     });
+  checkedDeps = stdenvNoCC.mkDerivation (fixedAttrs
+    // {
+      inherit fetchedDeps;
+      passthru.fixedOutput = fetchedDeps;
+      installPhase = ''
+        ${requireLock}
+        mkdir -p "$out"
+        cp -r "$fetchedDeps/." "$out/"
+      '';
+    });
 in
   if depsHash != null
-  then fetchedDeps
+  then checkedDeps
   else if lock == null || lock.deps == []
   then null
   else

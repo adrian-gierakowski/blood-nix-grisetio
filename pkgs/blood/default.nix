@@ -1,7 +1,7 @@
 {
   lib,
   apple-sdk,
-  blood-skill,
+  blood-skill ? null,
   callPackage,
   clang,
   git,
@@ -22,6 +22,14 @@
     if fromSource
     then callPackage ./source-unwrapped.nix {inherit cc fallbackPath release;}
     else callPackage ./unwrapped.nix {inherit blood-skill fallbackPath release;};
+  rawSkill =
+    if fromSource
+    then
+      callPackage ../blood-skill {
+        inherit release;
+        staged = "${unwrapped}/libexec/blood/share/skill";
+      }
+    else blood-skill;
   defaultCC = "${cc}/bin/clang";
   defaultSDK = lib.optionalString isDarwin apple-sdk.sdkroot;
   wasmCC =
@@ -69,13 +77,12 @@ in
 
     passthru =
       {
-        inherit cc unwrapped;
+        inherit cc rawSkill unwrapped;
         stdStorePath = "libexec/blood/std-store";
         lld = linker;
         inherit (release) commit commitObject oldestPin seed source;
-        rawSkill = blood-skill;
         skill = callPackage ../blood-skill/nix-managed.nix {
-          inherit blood-skill;
+          blood-skill = rawSkill;
           readme = ../../README.md;
         };
         buildBloodPackage = callPackage ../build-blood-package {

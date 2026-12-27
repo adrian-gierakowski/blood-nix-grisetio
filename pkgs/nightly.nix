@@ -25,9 +25,8 @@
       hash = pin.sourceHash;
     };
   };
-  blood-skill = callPackage ./blood-skill {inherit release;};
 in
   callPackage ./blood {
-    inherit blood-skill release selectBlood;
+    inherit release selectBlood;
     fromSource = true;
   }

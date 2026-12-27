@@ -15,7 +15,7 @@
       then ""
       else head shebang
     else withoutBom;
-  lexeme = ''(//[^${lineBreak}]*|"""([^"]|"[^"]|""[^"])*"""|r"[^"]*"|r#"([^"]|"+[^"#])*"+#|"([^"\\]|\\.)*"|[][{},:${lineBreak}]|[^][{},:"/[:space:]]+)'';
+  lexeme = ''(//[^${lineBreak}]*|"""([^"]|"[^"]|""[^"])*"""|r"[^"]*"|r#"([^"]|"+[^"#])*"+#|"([^"\\]|\\.)*"|[][(){},:${lineBreak}]|[^][(){},:"/[:space:]]+)'';
   tokens = concatMap (
     piece:
       if !isString piece
@@ -92,6 +92,11 @@
   in
     if frame.opener == "["
     then frame.items
+    else if frame.opener == "("
+    then
+      if length frame.items == 1
+      then head frame.items
+      else refuse "expected one value between `(` and `)`"
     else if repeated != null
     then refuse "${frame.tag} names `${repeated.name}` twice"
     else {
@@ -101,6 +106,7 @@
 
   closers = {
     "[" = "]";
+    "(" = ")";
     "{" = "}";
   };
   refuseAt = line: message: throw "${file}:${toString line}: ${message}";
@@ -128,7 +134,9 @@
       then {isSeparated = true;}
       else if spelling == ","
       then
-        if frame.value == null
+        if frame.opener == "("
+        then refuse "expected one value between `(` and `)`"
+        else if frame.value == null
         then refuse "expected a value before `,`"
         else {
           frame = commit frame;
@@ -141,12 +149,14 @@
         else {frame = frame // {hasColon = true;};}
       else if spelling == "["
       then {frame = openFrame "[" null receiver;}
+      else if spelling == "("
+      then {frame = openFrame "(" null receiver;}
       else if spelling == "{"
       then
         if isSeparated || !(frame.value ? word)
         then refuse "expected a name before `{` on the same line"
         else {frame = openFrame "{" (unraw (lib.removePrefix "." frame.value.word)) (frame // {value = null;});}
-      else if spelling == "]" || spelling == "}"
+      else if lib.elem spelling ["]" ")" "}"]
       then
         if spelling != closers.${frame.opener} or null
         then refuse "`${spelling}` closes nothing"

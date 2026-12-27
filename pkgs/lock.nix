@@ -82,7 +82,7 @@
       else refuse "`${name}` must be true or false";
     capWords = ["Fs" "Net" "Process" "Env" "Stdio" "Tty" "Clock" "Random" "Db" "Scheduler"];
     isCap = value:
-      lib.any (word: value == {inherit word;} || value == {word = ".${word}";}) capWords;
+      value ? word && lib.elem (lib.removePrefix "r#" (lib.removePrefix "." value.word)) capWords;
 
     lockedDep = value: let
       fields = checkFields "LockedDep" ["name" "url" "version" "ref" "rev" "commit" "hash" "path" "deps" "test_only" "caps" "allow_ffi" "allow_callbacks"] (fieldsOf "LockedDep" value);
