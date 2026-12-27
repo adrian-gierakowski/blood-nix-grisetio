@@ -173,6 +173,7 @@
 
     testShellSkill = expect "${bloodReleases.${pinned}.skill}" "${pinnedShell.BLOOD_NIX_SKILL}";
     testShellDefaultSkill = expect "${blood.skill}" "${(mkDevShell {}).BLOOD_NIX_SKILL}";
+    testShellEmptyCache = expect null (mkDevShell {pkgCache = "";}).bloodDeps;
     testShellExplicitCache = expect [unbuildable null] (map (seedDeps:
       (mkDevShell {
         inherit seedDeps;
@@ -413,7 +414,8 @@
       buildPhase = ''
         export HOME="$TMPDIR/home" BLOOD_OFFLINE=1
         mkdir "$HOME"
-        cp -r --no-preserve=mode ${project} project
+        mkdir project
+        cp -r --no-preserve=mode ${project}/. project/
         cd project
         enter() {
           eval "$shellHook"
@@ -517,6 +519,37 @@
     test ! -e "$HOME/.cache/blood/v1"
     test -d "/tmp/blood-cache-$(id -u)/v1/pkgs"
   '';
+  nestedProjectShell = enterShell "nested-project" defaultReleaseProject.source defaultReleaseShell ''
+    git init --quiet ..
+    export XDG_CACHE_HOME="$(cd .. && pwd -P)/.cache"
+    unset BLOOD_PKG_CACHE BLOOD_CACHE_DIR
+    enter
+    diff -r ${defaultReleaseShell.bloodDeps} "$XDG_CACHE_HOME/blood/v1/pkgs"
+    blood pkg fetch --offline
+    export BLOOD_CACHE_DIR="$XDG_CACHE_HOME/explicit"
+    if bash ${../pkgs/seed-package-cache.sh} ${defaultReleaseShell.bloodDeps} /dev/null v1; then
+      exit 1
+    fi
+    test ! -e "$BLOOD_CACHE_DIR"
+  '';
+  seedPathCheck = runCommand "blood-shell-seed-path-check" {} ''
+    export BLOOD_PKG_CACHE="$TMPDIR/pkg-cache"
+    cp() { return 73; }
+    export -f cp
+    mkdir project
+    cd project
+    mkdir empty
+    for seed in "" "$PWD/nonexistent" /; do
+      if bash ${../pkgs/seed-package-cache.sh} "$seed" /dev/null v1 2>diagnostic; then
+        exit 1
+      fi
+      grep -F 'seed package cache must be a directory' diagnostic
+      test ! -e "$BLOOD_PKG_CACHE"
+    done
+    bash ${../pkgs/seed-package-cache.sh} "$PWD/empty" /dev/null v1
+    test ! -e "$BLOOD_PKG_CACHE"
+    touch "$out"
+  '';
   refusedShell = enterShell "refused" (projects + "/lock-pin") (shellFor {lockFile = locks + "/tampered-hash.lock";}) ''
     enter 2>log
     grep -F 'package hash mismatch before parse: md' log
@@ -538,7 +571,7 @@
     };
 in
   assert lib.assertMsg (failures == []) "project selector: ${lib.generators.toPretty {} failures}";
-    runCommand "blood-project-selector-check" ({inherit homelessShell refusedShell seededDefaultShell seededShell shellCompiler;} // lib.optionalAttrs isLinux {inherit seededDefaultFallbackShell;}) ''
+    runCommand "blood-project-selector-check" ({inherit homelessShell nestedProjectShell refusedShell seedPathCheck seededDefaultShell seededShell shellCompiler;} // lib.optionalAttrs isLinux {inherit seededDefaultFallbackShell;}) ''
       export HOME="$TMPDIR/home" BLOOD_OFFLINE=1
       mkdir "$HOME"
       test "$(${lib.getExe pinnedProgram})" = "hello, app"

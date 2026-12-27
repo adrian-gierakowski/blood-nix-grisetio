@@ -6,6 +6,11 @@ seed="$1"
 refusal="$2"
 layout="$3"
 
+if [[ -z "$seed" || ! -d "$seed" ]] || ! seed_root="$(cd -P -- "$seed" && pwd -P)" || [[ "$seed_root" == "/" ]]; then
+  echo "mkDevShell: the seed package cache must be a directory other than the filesystem root." >&2
+  exit 1
+fi
+
 trim_slashes() {
   local path="$1"
   while [[ "$path" != "/" && "$path" == */ ]]; do
@@ -24,17 +29,40 @@ valid_v1_path() {
   [[ "/$trimmed/" != */./* && "/$trimmed/" != */../* ]] || return 1
 }
 
-outside_checkout() {
-  local parent="$1" suffix="" checkout resolved
+project_root() {
+  local dir="$1" package=""
+  while :; do
+    if [[ -f "${dir%/}/workspace.blood" ]]; then
+      printf '%s' "$dir"
+      return
+    fi
+    if [[ -z "$package" && -f "${dir%/}/package.blood" ]]; then
+      package="$dir"
+    fi
+    [[ "$dir" != "/" ]] || break
+    dir="${dir%/*}"
+    dir="${dir:-/}"
+  done
+  printf '%s' "${package:-$1}"
+}
+
+outside_boundary() {
+  local parent suffix="" boundary="$2" resolved
+  parent="$(trim_slashes "$1")"
   while [[ ! -e "$parent" && ! -L "$parent" && "$parent" != "/" ]]; do
     suffix="/${parent##*/}$suffix"
     parent="${parent%/*}"
     parent="${parent:-/}"
   done
   resolved="$(cd -P -- "$parent" && pwd -P)" || return 1
-  checkout="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+  [[ "${resolved%/}$suffix/" != "${boundary%/}/"* ]]
+}
+
+outside_checkout() {
+  local checkout
+  checkout="$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$project")"
   checkout="$(cd -P -- "$checkout" && pwd -P)" || return 1
-  [[ "$checkout" == "/" || "${resolved%/}$suffix/" != "${checkout%/}/"* ]]
+  outside_boundary "$1" "$project" && outside_boundary "$1" "$checkout"
 }
 
 usable_v1_dir() {
@@ -69,6 +97,7 @@ case "$layout" in
     cache="${BLOOD_PKG_CACHE:-$user_cache/pkgs}"
     ;;
   v1)
+    project="$(project_root "$(pwd -P)")"
     if [[ -n "${BLOOD_PKG_CACHE:-}" ]]; then
       if ! valid_v1_path "$BLOOD_PKG_CACHE" || ! usable_v1_dir "$BLOOD_PKG_CACHE" || ! outside_checkout "$BLOOD_PKG_CACHE"; then
         echo "mkDevShell: BLOOD_PKG_CACHE is not a usable absolute cache path." >&2
@@ -92,14 +121,18 @@ case "$layout" in
           root="$(trim_slashes "$HOME")/.cache/blood"
         fi
       fi
-      if [[ -z "$root" ]] || ! usable_v1_dir "$root" || ! outside_checkout "$root"; then
+      if [[ -z "$root" ]] || ! usable_v1_dir "$root" || ! outside_boundary "$root" "$project"; then
         root="/tmp/blood-cache-$(id -u)"
       fi
-      if ! usable_v1_tree "$root"; then
+      if ! usable_v1_tree "$root" || ! outside_boundary "$root" "$project"; then
         echo "mkDevShell: $root/v1/pkgs is not a usable cache path." >&2
         exit 1
       fi
       cache="$root/v1/pkgs"
+      if ! outside_boundary "$cache" "$project"; then
+        echo "mkDevShell: $cache is inside the project." >&2
+        exit 1
+      fi
     fi
     ;;
   *)

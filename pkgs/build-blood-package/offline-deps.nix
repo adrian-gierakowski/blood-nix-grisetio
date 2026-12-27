@@ -84,6 +84,7 @@
     blood pkg fetch --offline
   '';
   recordRefusal = ''
+    mkdir -p "$out"
     status=0
     bash -euc ${lib.escapeShellArg fetchPackages} >"$refusal" 2>&1 || status=$?
     cat "$refusal"

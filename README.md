@@ -299,6 +299,8 @@ Use `blood-nix.lib.<system>.fetchBloodDeps` to realize the cache on its own. The
 
 The result is a derivation for a Blood package cache with the receipts Blood produced. In automatic mode it is `null` when Nix can find no locked external packages. The classic builder exposes the same result as `package.bloodDeps`. To inspect a nonempty cache, expose it as a flake package and run `nix build --no-link --print-out-paths .#deps`. To run Blood against it in another builder, copy it to a private writable directory and set `BLOOD_PKG_CACHE` to the copy.
 
+Interactive callers may use `allowRefusal = true` with automatic fetching. Blood's offline refusal goes into the cache's `refusal` output so a shell can still open and explain how to update the lock.
+
 The compiler exposes `blood.source` and the relative path `blood.stdStorePath`. Use `"${blood}/${blood.stdStorePath}"` when a tool needs the sealed standard library explicitly.
 
 ### Build the selected compiler from source

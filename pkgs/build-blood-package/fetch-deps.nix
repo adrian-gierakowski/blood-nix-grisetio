@@ -15,6 +15,7 @@
   toolchain ? null,
   allowOldToolchain ? false,
   fromSource ? false,
+  allowRefusal ? false,
   depsHash ? null,
   env ? {},
   ...
@@ -96,7 +97,7 @@ in
   else
     offlineDeps (depsAttrs
       // {
-        inherit compiler lock installLock;
+        inherit compiler lock installLock allowRefusal;
         src =
           if sourceAttrs == {}
           then projectManifests src

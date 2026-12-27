@@ -49,7 +49,7 @@
   bloodDeps =
     if !seedDeps
     then null
-    else if pkgCache != null
+    else if pkgCache != null && toString pkgCache != ""
     then pkgCache
     else if attempt.success
     then attempt.value
