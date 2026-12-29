@@ -35,6 +35,7 @@ Run `git add -N <file>` on new files, because Nix ignores files that Git does no
 | `pkgs/blood/wrapper.sh` | Wrapper for `blood` and `blood-dev` |
 | `pkgs/blood/cc.nix` | Clang with the system headers in its own directory, where Blood lets an external package's C sources read them. It turns off `_FORTIFY_SOURCE` for `-O0`, which `blood test` passes. |
 | `pkgs/build-blood-package/` | `buildBloodPackage` |
+| `pkgs/build-blood-package/fetch-deps.nix` | `fetchBloodDeps`, the dependency cache used by `buildBloodPackage` |
 | `pkgs/build-blood-package/offline-deps.nix` | Gets the packages in `package.lock` without a hash. It rebuilds the Git mirror that `blood pkg fetch --offline` reads. For `mkDevShell`, it reports a lock that Blood refuses instead of failing. |
 | `pkgs/build-blood-package/deps-attrs.nix` | The settings that builds and dev shells share when they get those packages |
 | `pkgs/build-blood-package/git-mirror.sh` | Adds one commit to that mirror and proves that the files match it |
@@ -119,6 +120,18 @@ To retry after a failure, run the workflow by hand on `main`. It does only what 
 Blood records a hash of its own executable in `std-store/sysroot.k2` and rejects a store that another binary sealed. Linux builds patch the executable, so `unwrapped.nix` patches it first and then seals a new store. macOS builds keep the signed release as it is. Nothing may change `blood` or `std-store/` after that.
 
 When Blood adds a global flag, add it to `seek_word` in `wrapper.sh`. Otherwise the update guard can miss a command that follows the flag.
+
+## Compare compiler builds across architectures
+
+Run `just verify-cross-architecture` on x86_64 Linux, or dispatch the Cross-architecture compiler check workflow. It uses the pinned AArch64 Linux seed under QEMU to emit x86_64 LLVM IR, links it with the native Clang, and compares the resulting compiler's second stage byte-for-byte with stage two from the native seed. A mismatch fails the workflow. Plan for an hour or more and at least 9 GiB of memory. Timing depends on the host and the emulated compilation.
+
+The test follows the cross-architecture approach in [sakompella/blood.nix](https://github.com/sakompella/blood.nix/blob/5c08498152fcc6791a9617f50d417f4d6ff39a3b/packages/blood/tests/ddc.nix). The architecture seeds descend from the same release lineage, so a match establishes agreement between these builds. The regular `just verify-source` still compares the native bootstrap fixed point and the rebuild made with the official binary.
+
+## Refresh the nightly pin
+
+Resolve `refs/heads/dev` in `https://github.com/anomalyco/blood.git` and fetch that commit into a temporary Git repository. Update `pkgs/nightly.json` with the full commit ID, the base64-encoded bytes from `git cat-file commit <rev>`, and the source hash from `nix store prefetch-file --unpack https://codeload.github.com/anomalyco/blood/tar.gz/<rev>`. Take the compiler version from `compiler/ir/version.blood`.
+
+Use the tag from the commit's `.github/release/seed.json` for `seedVersion`. Compare its SHA-256 for each platform to the matching archive hash already verified in `pkgs/releases.json`. If the seed has no verified release entry, first pin it with `just bump --no-default <version>`. A platform with no verified seed archive cannot build this output. Run `just check-nightly` on available builders, and `just check` for the standard outputs.
 
 ## Repository settings
 

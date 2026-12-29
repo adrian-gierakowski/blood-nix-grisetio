@@ -361,15 +361,16 @@ def find_pin(start: Path) -> Path:
     raise BumpError(f"no {PIN} here or in a parent directory; run this inside a blood-nix checkout or pass --pin")
 
 
-def write_atomically(path: Path, text: str) -> None:
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as handle:
-        temporary = Path(handle.name)
-        handle.write(text)
+def write_atomically(path: Path, contents: bytes) -> None:
+    handle = tempfile.NamedTemporaryFile("wb", dir=path.parent, delete=False)
+    temporary = Path(handle.name)
     try:
+        with handle:
+            handle.write(contents)
         temporary.chmod(path.stat().st_mode)
         temporary.replace(path)
     except BaseException:
-        temporary.unlink()
+        temporary.unlink(missing_ok=True)
         raise
 
 
@@ -402,8 +403,8 @@ def readme_for_pin(pin_path: Path) -> Path | None:
 
 
 def bump(pin_path: Path, requested: str | None, *, set_default: bool) -> str:
-    text = pin_path.read_text(encoding="utf-8")
-    current = json.loads(text)
+    original_pin = pin_path.read_bytes()
+    current = json.loads(original_pin)
     version = parse_version(requested) if requested else latest_version()
 
     attestation = parse_attestation(verify_release(version), version)
@@ -434,20 +435,32 @@ def bump(pin_path: Path, requested: str | None, *, set_default: bool) -> str:
     if set_default:
         updated["default"] = version
         updated["oldestPin"] = parse_oldest_pin((source.path / DISPATCH).read_text(encoding="utf-8"))
-    changes: dict[Path, str] = {}
-    rendered = render(updated)
-    if rendered != text:
-        changes[pin_path] = rendered
+    changes: list[tuple[Path, bytes, bytes]] = []
+    rendered = render(updated).encode()
+    if rendered != original_pin:
+        changes.append((pin_path, original_pin, rendered))
     readme_path = readme_for_pin(pin_path)
     if readme_path is not None:
-        readme = readme_path.read_text(encoding="utf-8")
-        synced = sync_readme(readme, updated["default"], next(iter(updated["releases"])))
-        if synced != readme:
-            changes[readme_path] = synced
+        original_readme = readme_path.read_bytes()
+        synced = sync_readme(original_readme.decode(), updated["default"], next(iter(updated["releases"]))).encode()
+        if synced != original_readme:
+            changes.append((readme_path, original_readme, synced))
     if not changes:
         return f"{pin_path} already pins Blood v{version}"
-    for path, contents in changes.items():
-        write_atomically(path, contents)
+    written: list[tuple[Path, bytes]] = []
+    for path, original, contents in changes:
+        try:
+            write_atomically(path, contents)
+        except BaseException as error:
+            for previous, previous_contents in reversed(written):
+                try:
+                    write_atomically(previous, previous_contents)
+                except OSError as rollback_error:
+                    raise BumpError(
+                        f"could not update {path}: {error}; could not restore {previous}: {rollback_error}"
+                    ) from error
+            raise
+        written.append((path, original))
     if set_default:
         return f"{pin_path}: Blood v{current['default']} -> v{version}"
     return f"{pin_path}: added Blood v{version}; the default stays v{current['default']}"

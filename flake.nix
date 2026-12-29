@@ -15,14 +15,31 @@
     packages = forAllSystems (pkgs: let
       packages = bloodPackages pkgs;
     in {
-      inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed tree-sitter-blood update;
+      inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed bproto tree-sitter-blood update;
       default = packages.blood;
     });
 
     legacyPackages = forAllSystems (pkgs: let
-      inherit (bloodPackages pkgs) bloodByAttribute bloodReleases;
+      inherit (bloodPackages pkgs) bloodByAttribute bloodReleases blood-nightly selectBlood mkDevShell;
+      withSmoke = blood:
+        blood
+        // {
+          tests.smoke = pkgs.callPackage ./checks/opt-in-compiler.nix {inherit blood mkDevShell;};
+        };
     in
-      bloodByAttribute // {inherit bloodReleases;});
+      bloodByAttribute
+      // {
+        inherit bloodReleases;
+        blood-source = withSmoke (selectBlood {fromSource = true;});
+        blood-nightly = withSmoke blood-nightly;
+      }
+      // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        blood-ddc = pkgs.callPackage ./checks/ddc.nix {
+          armLibc = nixpkgs.legacyPackages.aarch64-linux.glibc;
+          inherit (bloodPackages pkgs) blood;
+          release = pkgs.callPackage ./pkgs/release.nix {};
+        };
+      });
 
     apps = forAllSystems (pkgs: let
       app = package: {
@@ -34,11 +51,12 @@
     in {
       default = app packages.blood;
       blood = app packages.blood;
+      bproto = app packages.bproto;
       update = app packages.update;
     });
 
     lib = forAllSystems (pkgs: {
-      inherit (bloodPackages pkgs) buildBloodPackage mkDevShell selectBlood;
+      inherit (bloodPackages pkgs) buildBloodPackage fetchBloodDeps mkDevShell selectBlood;
     });
 
     overlays.default = final: _prev: let
@@ -46,7 +64,7 @@
     in
       packages.bloodByAttribute
       // {
-        inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed bloodReleases buildBloodPackage tree-sitter-blood;
+        inherit (packages) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed bloodReleases bproto buildBloodPackage fetchBloodDeps tree-sitter-blood;
       };
 
     nixosModules.default = lib.modules.importApply ./modules/system.nix self;

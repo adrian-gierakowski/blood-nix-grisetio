@@ -611,6 +611,38 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(readme.read_text(encoding="utf-8"), synced)
         self.assertEqual(readme.stat().st_mtime_ns, before)
 
+    def test_restores_original_bytes_when_readme_write_fails(self) -> None:
+        readme = self.root / "README.md"
+        original_readme = b"blood_1_2_2\r\nLocal wording\r\n"
+        readme.write_bytes(original_readme)
+        original_pin = b"\r\n" + self.pin.read_bytes().replace(b"\n", b"\r\n")
+        self.pin.write_bytes(original_pin)
+        write = bump.write_atomically
+
+        def fail_on_readme(path: Path, contents: bytes) -> None:
+            if path == readme:
+                self.assertNotEqual(self.pin.read_bytes(), original_pin)
+                raise OSError("README write failed")
+            write(path, contents)
+
+        with mock.patch.object(bump, "write_atomically", side_effect=fail_on_readme) as writes:
+            status, _, errors = self.run_command()
+        self.assertEqual(status, 1)
+        self.assertIn("README write failed", errors)
+        self.assertEqual([call.args[0] for call in writes.call_args_list], [self.pin, readme, self.pin])
+        self.assertEqual(self.pin.read_bytes(), original_pin)
+        self.assertEqual(readme.read_bytes(), original_readme)
+
+    def test_reports_update_failure_and_rollback_failure(self) -> None:
+        (self.root / "README.md").write_bytes(b"blood_1_2_2\n")
+        with mock.patch.object(
+            bump, "write_atomically", side_effect=[None, OSError("README write failed"), OSError("restore failed")]
+        ):
+            status, _, errors = self.run_command()
+        self.assertEqual(status, 1)
+        self.assertIn("README write failed", errors)
+        self.assertIn(f"could not restore {self.pin}: restore failed", errors)
+
     def test_repairs_drifted_readme_even_when_pin_is_already_current(self) -> None:
         self.assertEqual(self.run_command()[0], 0)
         readme = self.root / "README.md"

@@ -8,7 +8,9 @@ stdenvNoCC.mkDerivation {
   pname = "blood-skill-nix-managed";
   inherit (blood-skill) version;
   buildCommand = ''
-    cp -r --no-preserve=mode ${blood-skill} "$out"
+    mkdir -p "$out"
+    cp -r --no-preserve=mode ${blood-skill}/. "$out/"
+    chmod u+w "$out/SKILL.md"
     ${python3}/bin/python3 -I -B ${./compose_skill.py} \
       ${blood-skill}/SKILL.md \
       ${./nix-section.md} \

@@ -5,13 +5,14 @@
 }: let
   inherit (pkgs) callPackage lib;
   inherit (pkgs.stdenv.hostPlatform) system;
-  inherit (self.packages.${system}) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed tree-sitter-blood;
+  inherit (self.packages.${system}) blood blood-nvim blood-skill blood-skill-nix blood-ui blood-vscode blood-zed bproto tree-sitter-blood;
 
   recipe = name: recipeName:
     pkgs.runCommand "blood-nix-${name}" {
       inherit (self.devShells.${system}.ci) BLOOD_NIX_CI_SHELL BLOOD_NIX_GRAMMARS nativeBuildInputs;
     } ''
-      cp -r --no-preserve=mode ${self} source
+      mkdir source
+      cp -r --no-preserve=mode ${self}/. source
       cd source
       just ${recipeName}
       touch "$out"
@@ -28,10 +29,11 @@ in
   // {
     blood-packaging = blood.tests.packaging;
     blood-skill = callPackage ./skill.nix {inherit blood blood-skill blood-skill-nix;};
+    bproto = callPackage ./bproto.nix {inherit bproto;};
     build-blood-package = callPackage ./build-blood-package.nix {
       inherit blood;
       inherit (self.legacyPackages.${system}) bloodReleases;
-      inherit (self.lib.${system}) buildBloodPackage;
+      inherit (self.lib.${system}) buildBloodPackage fetchBloodDeps mkDevShell;
       devShell = self.devShells.${system}.default;
     };
     editors = callPackage ./editors.nix {inherit blood blood-nvim blood-vscode blood-zed tree-sitter-blood;};
