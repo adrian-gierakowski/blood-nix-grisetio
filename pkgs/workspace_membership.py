@@ -42,15 +42,24 @@ def unescape(match):
     return ESCAPES[escape]
 
 
+def ungroup(node):
+    while node is not None and node.type == "primary":
+        (value,) = children(node)
+        if value.type != "tuple_expr":
+            return value
+        if any(child.type == "," for child in value.children):
+            break
+        (node,) = children(value)
+    raise ValueError("expected a workspace list or string literal")
+
+
 def strings(node):
-    if node is None or node.type != "primary" or len(children(node)) != 1:
-        raise ValueError("expected a workspace list")
-    items = children(node)[0]
+    items = ungroup(node)
     if items.type != "list_expr":
         raise ValueError("expected a workspace list")
     values = []
     for item in children(items):
-        (literal,) = children(item)
+        literal = ungroup(item)
         text = literal.text.decode("utf-8")
         if literal.type == "raw_string":
             values.append(text[text.index('"') + 1 : text.rindex('"')])

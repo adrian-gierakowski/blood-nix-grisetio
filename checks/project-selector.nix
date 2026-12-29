@@ -519,18 +519,21 @@
     test ! -e "$HOME/.cache/blood/v1"
     test -d "/tmp/blood-cache-$(id -u)/v1/pkgs"
   '';
-  nestedProjectShell = enterShell "nested-project" defaultReleaseProject.source defaultReleaseShell ''
-    git init --quiet ..
-    export XDG_CACHE_HOME="$(cd .. && pwd -P)/.cache"
-    unset BLOOD_PKG_CACHE BLOOD_CACHE_DIR
-    enter
-    diff -r ${defaultReleaseShell.bloodDeps} "$XDG_CACHE_HOME/blood/v1/pkgs"
-    blood pkg fetch --offline
-    export BLOOD_CACHE_DIR="$XDG_CACHE_HOME/explicit"
-    enter 2>diagnostic
-    grep -F 'BLOOD_CACHE_DIR is not a usable absolute cache path' diagnostic
-    test ! -e "$BLOOD_CACHE_DIR"
-  '';
+  nestedProjectShell = let
+    shell = mkDevShell {pkgCache = defaultReleaseShell.bloodDeps;};
+  in
+    enterShell "nested-project" defaultReleaseProject.source shell ''
+      git init --quiet ..
+      export XDG_CACHE_HOME="$(cd .. && pwd -P)/.cache"
+      unset BLOOD_PKG_CACHE BLOOD_CACHE_DIR
+      enter
+      diff -r ${shell.bloodDeps} "$XDG_CACHE_HOME/blood/v1/pkgs"
+      blood pkg fetch --offline
+      export BLOOD_CACHE_DIR="$XDG_CACHE_HOME/explicit"
+      enter 2>diagnostic
+      grep -F 'BLOOD_CACHE_DIR is not a usable absolute cache path' diagnostic
+      test ! -e "$BLOOD_CACHE_DIR"
+    '';
   seedPathCheck = runCommand "blood-shell-seed-path-check" {} ''
     export BLOOD_PKG_CACHE="$TMPDIR/pkg-cache"
     cp() { return 73; }

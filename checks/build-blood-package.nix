@@ -472,16 +472,16 @@
         diff -r ${gitMirrorCache} "$XDG_CACHE_HOME/blood/v1/pkgs"
         blood pkg fetch --offline
       )
-      (
+      seed_standalone() (
         cd sandbox
-        export XDG_CACHE_HOME="$workspace/standalone-xdg"
+        export XDG_CACHE_HOME="$workspace/$1-xdg"
         enter
         diff -r ${gitMirrorCache} "$XDG_CACHE_HOME/blood/v1/pkgs"
         blood pkg fetch --offline
         for variable in BLOOD_PKG_CACHE BLOOD_CACHE_DIR; do
           (
-            export "$variable=$workspace/$variable"
-            destination="$workspace/$variable"
+            destination="$workspace/$1-$variable"
+            export "$variable=$destination"
             if [ "$variable" = BLOOD_CACHE_DIR ]; then destination="$destination/v1/pkgs"; fi
             enter
             diff -r ${gitMirrorCache} "$destination"
@@ -489,6 +489,21 @@
           )
         done
       )
+      seed_standalone literal
+      printf '%s\n' 'Workspace { members: (["app"]) }' >workspace.blood
+      seed_standalone grouped-list
+      printf '%s\n' 'Workspace { members: [("app")] }' >workspace.blood
+      seed_standalone grouped-string
+      for manifest in 'Workspace { members: (["app"],) }' 'Workspace { members: [("app",)] }'; do
+        printf '%s\n' "$manifest" >workspace.blood
+        (
+          cd sandbox
+          export BLOOD_PKG_CACHE="$workspace/tuple-cache"
+          enter 2>diagnostic
+          grep -F 'BLOOD_PKG_CACHE is not a usable absolute cache path' diagnostic
+          test ! -e "$BLOOD_PKG_CACHE"
+        )
+      done
       touch "$out"
     '';
   };
