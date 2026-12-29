@@ -11,8 +11,14 @@
   release = releases.${pins.default};
 
   packageRelease = release: let
-    blood-skill = callPackage ./blood-skill {inherit release;};
-    baseBlood = callPackage ./blood {inherit release blood-skill selectBlood;};
+    blood-skill = callPackage ./blood-skill {
+      inherit release;
+      staged = null;
+    };
+    baseBlood = callPackage ./blood {
+      inherit release blood-skill selectBlood;
+      fromSource = false;
+    };
   in
     baseBlood
     // {
@@ -31,8 +37,11 @@
   tree-sitter-blood = callPackage ./tree-sitter-blood {inherit release;};
 in {
   inherit blood bloodReleases selectBlood tree-sitter-blood;
+  blood-nightly = callPackage ./nightly.nix {inherit pins releases selectBlood;};
+  bproto = callPackage ./bproto.nix {inherit blood;};
   buildBloodPackage = callPackage ./build-blood-package {inherit selectBlood;};
-  mkDevShell = callPackage ./dev-shell.nix {inherit selectBlood;};
+  fetchBloodDeps = callPackage ./build-blood-package/fetch-deps.nix {inherit selectBlood;};
+  mkDevShell = callPackage ./dev-shell.nix {inherit selectBlood tree-sitter-blood;};
   blood-nvim = callPackage ./blood-nvim {inherit release tree-sitter-blood;};
   blood-skill = blood.rawSkill;
   blood-skill-nix = blood.skill;

@@ -5,7 +5,7 @@
   runCommand,
 }: let
   inherit (pkgs.stdenv.hostPlatform) isLinux system;
-  inherit (self.legacyPackages.${system}) bloodReleases;
+  inherit (self.legacyPackages.${system}) blood-nightly bloodReleases;
   inherit (self.lib.${system}) buildBloodPackage mkDevShell selectBlood;
   inherit (self.packages.${system}) blood;
   inherit (import ../pkgs/lock.nix {inherit lib;}) parseLock parseToolchain readLock;
@@ -155,10 +155,14 @@
         (dependencies {
           blood = bloodReleases.${release};
           depsHash = lib.fakeHash;
-        }).outPath;
+        }).fixedOutput.outPath;
     in
       expect false (fetchedBy pinned == fetchedBy blood.version);
     testNoLockedDeps = expect null (buildBloodPackage (app ../templates/app)).bloodDeps;
+    testExplicitCacheTakesPrecedence = expect unbuildable (dependencies {
+      lockFile = locks + "/file-url.lock";
+      pkgCache = unbuildable;
+    });
     testCompilerWithoutLldEvaluates = let
       customBlood = removeAttrs blood ["lld"];
     in
@@ -169,6 +173,18 @@
 
     testShellSkill = expect "${bloodReleases.${pinned}.skill}" "${pinnedShell.BLOOD_NIX_SKILL}";
     testShellDefaultSkill = expect "${blood.skill}" "${(mkDevShell {}).BLOOD_NIX_SKILL}";
+    testShellEmptyCache = expect null (mkDevShell {pkgCache = "";}).bloodDeps;
+    testShellExplicitCache = expect [unbuildable null] (map (seedDeps:
+      (mkDevShell {
+        inherit seedDeps;
+        src = unbuildable;
+        pkgCache = unbuildable;
+      }).bloodDeps) [true false]);
+    testNightlyShell = expect true (lib.isString
+      (mkDevShell {
+        blood = blood-nightly;
+        src = ../templates/app;
+      }).drvPath);
     testShellInputs = expect [true true] [
       (lib.elem pkgs.hello pinnedShell.nativeBuildInputs)
       (lib.elem (lib.getDev pkgs.zlib) pinnedShell.buildInputs)
@@ -304,6 +320,46 @@
     });
     testNoLock = expect null (readLock {src = projects + "/package-pin";});
     testLockAccepted = expect ["v1"] (map (dep: dep.rev) (lockWith ''name: "a", rev: "v1", hash: "${treeHash}"''));
+    testLockAcceptedWithGrants = expect ["v1"] (map (dep: dep.rev) (lockWith ''
+      name: "a", rev: "v1", hash: "${treeHash}", version: "0.1.0",
+      test_only: true, caps: [.Fs, Net], allow_ffi: true, allow_callbacks: ["handle"]
+    ''));
+    testLockAcceptedWithRawCapabilitiesAndGrouping = expect ["v1"] (map (dep: dep.rev) (lockWith ''
+      name: "a", rev: "v1", hash: "${treeHash}",
+      test_only: ((false)), caps: ([.r#Net, (r#Fs)]), allow_ffi: (true)
+    ''));
+    testLockAcceptedWithSplitCapability = expect ["v1"] (map (dep: dep.rev) (lockWith ''
+      name: "a", rev: "v1", hash: "${treeHash}", caps: [.
+        Net, . // another capability
+        r#Fs]
+    ''));
+    testLockRejectsBadDependencyFields = expect (lib.replicate 11 true) (map
+      (field: !(builtins.tryEval (builtins.length (lockWith ''name: "a", rev: "v1", hash: "${treeHash}", ${field}''))).success)
+      [
+        ''version: 1''
+        ''test_only: "true"''
+        ''caps: ["Net"]''
+        ''caps: [.Unexpected]''
+        ''caps: [.r#Unexpected]''
+        "caps: [.\n Unexpected]"
+        ''allow_ffi: 0''
+        ''allow_ffi: (true, false)''
+        ''allow_callbacks: [test]''
+        ''deps: [""]''
+        ''unexpected: true''
+      ]);
+    testLockAcceptsDigest = expect [] (parseLock {
+      file = "package.lock";
+      text = ''Lock { root_digest: "${treeHash}" }'';
+    });
+    testLockRejectsBadDigest = expectRefusal (parseLock {
+      file = "package.lock";
+      text = ''Lock { root_digest: "wrong" }'';
+    });
+    testLockRejectsUnknownRootField = expectRefusal (parseLock {
+      file = "package.lock";
+      text = ''Lock { unknown: [] }'';
+    });
     testLockNeedsHash = expectRefusal (lockWith ''name: "a", rev: "v1"'');
     testLockNeedsRev = expectRefusal (lockWith ''name: "a", hash: "${treeHash}"'');
     testLockRefusesShortCommit = expectRefusal (lockWith ''name: "a", commit: "abc", hash: "${treeHash}"'');
@@ -358,7 +414,8 @@
       buildPhase = ''
         export HOME="$TMPDIR/home" BLOOD_OFFLINE=1
         mkdir "$HOME"
-        cp -r --no-preserve=mode ${project} project
+        mkdir project
+        cp -r --no-preserve=mode ${project}/. project/
         cd project
         enter() {
           eval "$shellHook"
@@ -444,6 +501,13 @@
         test ! -e relative-override
         test ! -e relative-pkg-override
       done
+      (
+        export BLOOD_PKG_CACHE="$PWD/checkout-cache"
+        ! enter 2>"$TMPDIR/checkout-cache.log"
+        test "$BLOOD_PKG_CACHE" = "$PWD/checkout-cache"
+        test ! -e "$BLOOD_PKG_CACHE"
+      )
+      grep -F 'not a usable absolute cache path' "$TMPDIR/checkout-cache.log"
     '';
   };
   seededDefaultFallbackShell = enterShell "seeded-default-fallback" defaultReleaseProject.source defaultReleaseShell ''
@@ -454,6 +518,40 @@
     blood check
     test ! -e "$HOME/.cache/blood/v1"
     test -d "/tmp/blood-cache-$(id -u)/v1/pkgs"
+  '';
+  nestedProjectShell = let
+    shell = mkDevShell {pkgCache = defaultReleaseShell.bloodDeps;};
+  in
+    enterShell "nested-project" defaultReleaseProject.source shell ''
+      git init --quiet ..
+      export XDG_CACHE_HOME="$(cd .. && pwd -P)/.cache"
+      unset BLOOD_PKG_CACHE BLOOD_CACHE_DIR
+      enter
+      diff -r ${shell.bloodDeps} "$XDG_CACHE_HOME/blood/v1/pkgs"
+      blood pkg fetch --offline
+      export BLOOD_CACHE_DIR="$XDG_CACHE_HOME/explicit"
+      enter 2>diagnostic
+      grep -F 'BLOOD_CACHE_DIR is not a usable absolute cache path' diagnostic
+      test ! -e "$BLOOD_CACHE_DIR"
+    '';
+  seedPathCheck = runCommand "blood-shell-seed-path-check" {} ''
+    export BLOOD_PKG_CACHE="$TMPDIR/pkg-cache"
+    cp() { return 73; }
+    export -f cp
+    mkdir project
+    cd project
+    mkdir empty
+    ln -s / root-link
+    for seed in "" "$PWD/nonexistent" / // //./ /usr/.. "$PWD/root-link"; do
+      if bash ${../pkgs/seed-package-cache.sh} "$seed" /dev/null v1 false 2>diagnostic; then
+        exit 1
+      fi
+      grep -F 'seed package cache must be a directory' diagnostic
+      test ! -e "$BLOOD_PKG_CACHE"
+    done
+    bash ${../pkgs/seed-package-cache.sh} "$PWD/empty" /dev/null v1 false
+    test ! -e "$BLOOD_PKG_CACHE"
+    touch "$out"
   '';
   refusedShell = enterShell "refused" (projects + "/lock-pin") (shellFor {lockFile = locks + "/tampered-hash.lock";}) ''
     enter 2>log
@@ -476,7 +574,7 @@
     };
 in
   assert lib.assertMsg (failures == []) "project selector: ${lib.generators.toPretty {} failures}";
-    runCommand "blood-project-selector-check" ({inherit homelessShell refusedShell seededDefaultShell seededShell shellCompiler;} // lib.optionalAttrs isLinux {inherit seededDefaultFallbackShell;}) ''
+    runCommand "blood-project-selector-check" ({inherit homelessShell nestedProjectShell refusedShell seedPathCheck seededDefaultShell seededShell shellCompiler;} // lib.optionalAttrs isLinux {inherit seededDefaultFallbackShell;}) ''
       export HOME="$TMPDIR/home" BLOOD_OFFLINE=1
       mkdir "$HOME"
       test "$(${lib.getExe pinnedProgram})" = "hello, app"

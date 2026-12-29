@@ -6,6 +6,11 @@ seed="$1"
 refusal="$2"
 layout="$3"
 
+if [[ -z "$seed" || ! -d "$seed" || ! -r "$seed" || ! -x "$seed" || "$seed" -ef / ]]; then
+  echo "mkDevShell: the seed package cache must be a directory other than the filesystem root." >&2
+  exit 1
+fi
+
 trim_slashes() {
   local path="$1"
   while [[ "$path" != "/" && "$path" == */ ]]; do
@@ -22,6 +27,49 @@ valid_v1_path() {
   trimmed="$(trim_slashes "$path")"
   [[ "$trimmed" != *[[:space:]] ]] || return 1
   [[ "/$trimmed/" != */./* && "/$trimmed/" != */../* ]] || return 1
+}
+
+project_root() {
+  local dir="$1" package="" workspace membership
+  while :; do
+    workspace="${dir%/}/workspace.blood"
+    if [[ -L "$workspace" || ( -e "$workspace" && ! -d "$workspace" ) ]]; then
+      membership=workspace
+      if [[ -f "$workspace" && ! -L "$workspace" ]]; then
+        membership="$("$workspace_membership" "$workspace" "${package#"${dir%/}/"}" 2>/dev/null)" || membership=workspace
+      fi
+      case "$membership" in
+        workspace) printf '%s' "$dir"; return ;;
+        standalone) printf '%s' "$package"; return ;;
+      esac
+    fi
+    if [[ -z "$package" && -f "${dir%/}/package.blood" ]]; then
+      package="$dir"
+    fi
+    [[ "$dir" != "/" ]] || break
+    dir="${dir%/*}"
+    dir="${dir:-/}"
+  done
+  printf '%s' "${package:-$1}"
+}
+
+outside_boundary() {
+  local parent suffix="" boundary="$2" resolved
+  parent="$(trim_slashes "$1")"
+  while [[ ! -e "$parent" && ! -L "$parent" && "$parent" != "/" ]]; do
+    suffix="/${parent##*/}$suffix"
+    parent="${parent%/*}"
+    parent="${parent:-/}"
+  done
+  resolved="$(cd -P -- "$parent" && pwd -P)" || return 1
+  [[ "${resolved%/}$suffix/" != "${boundary%/}/"* ]]
+}
+
+outside_checkout() {
+  local checkout
+  checkout="$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$project")"
+  checkout="$(cd -P -- "$checkout" && pwd -P)" || return 1
+  outside_boundary "$1" "$project" && outside_boundary "$1" "$checkout"
 }
 
 usable_v1_dir() {
@@ -56,14 +104,16 @@ case "$layout" in
     cache="${BLOOD_PKG_CACHE:-$user_cache/pkgs}"
     ;;
   v1)
+    workspace_membership="$4"
+    project="$(project_root "$(pwd -P)")"
     if [[ -n "${BLOOD_PKG_CACHE:-}" ]]; then
-      if ! valid_v1_path "$BLOOD_PKG_CACHE" || ! usable_v1_dir "$BLOOD_PKG_CACHE"; then
+      if ! valid_v1_path "$BLOOD_PKG_CACHE" || ! usable_v1_dir "$BLOOD_PKG_CACHE" || ! outside_checkout "$BLOOD_PKG_CACHE"; then
         echo "mkDevShell: BLOOD_PKG_CACHE is not a usable absolute cache path." >&2
         exit 1
       fi
       cache="$(trim_slashes "$BLOOD_PKG_CACHE")"
     elif [[ -n "${BLOOD_CACHE_DIR:-}" ]]; then
-      if ! valid_v1_path "$BLOOD_CACHE_DIR" || ! usable_v1_tree "$BLOOD_CACHE_DIR"; then
+      if ! valid_v1_path "$BLOOD_CACHE_DIR" || ! usable_v1_tree "$BLOOD_CACHE_DIR" || ! outside_checkout "$BLOOD_CACHE_DIR"; then
         echo "mkDevShell: BLOOD_CACHE_DIR is not a usable absolute cache path." >&2
         exit 1
       fi
@@ -79,14 +129,18 @@ case "$layout" in
           root="$(trim_slashes "$HOME")/.cache/blood"
         fi
       fi
-      if [[ -z "$root" ]] || ! usable_v1_dir "$root"; then
+      if [[ -z "$root" ]] || ! usable_v1_dir "$root" || ! outside_boundary "$root" "$project"; then
         root="/tmp/blood-cache-$(id -u)"
       fi
-      if ! usable_v1_tree "$root"; then
+      if ! usable_v1_tree "$root" || ! outside_boundary "$root" "$project"; then
         echo "mkDevShell: $root/v1/pkgs is not a usable cache path." >&2
         exit 1
       fi
       cache="$root/v1/pkgs"
+      if ! outside_boundary "$cache" "$project"; then
+        echo "mkDevShell: $cache is inside the project." >&2
+        exit 1
+      fi
     fi
     ;;
   *)
@@ -99,7 +153,7 @@ package_trees=("$seed"/[!.]*)
 receipts=("$seed"/.[!.]*)
 missing=()
 for entry in "${package_trees[@]}" "${receipts[@]}"; do
-  if [[ ! -e "$cache/${entry##*/}" ]]; then
+  if [[ ! -e "$cache/${entry##*/}" && ! -L "$cache/${entry##*/}" ]]; then
     missing+=("$entry")
   fi
 done
@@ -112,7 +166,7 @@ if ((${#missing[@]})); then
   find "$staged" -type d -exec chmod 0755 {} +
   for entry in "${missing[@]}"; do
     name="${entry##*/}"
-    if ! problem="$(mv -T "$staged/$name" "$cache/$name" 2>&1)" && [[ ! -e "$cache/$name" ]]; then
+    if ! problem="$(mv -T -n "$staged/$name" "$cache/$name" 2>&1)" && [[ ! -e "$cache/$name" && ! -L "$cache/$name" ]]; then
       echo "$problem" >&2
       exit 1
     fi

@@ -4,8 +4,19 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- A manual cross-architecture check compares second-stage compilers built from the x86_64 and AArch64 release seeds.
+- An opt-in `blood-nightly` package builds a pinned development commit with a verified release seed.
+- The `bproto` package generates and checks Blood bindings for Protobuf schemas.
+- Projects can opt into a source-built release through `fromSource` with the pinned upstream bootstrap seed.
+- `fetchBloodDeps` builds a locked package cache independently of the classic builder. Compiler packages expose `stdStorePath` for tools that need the sealed standard library.
+
 ### Fixed
 
+- Lock evaluation validates optional fields and rejects unknown fields in schema 1.
+- The updater restores the original release metadata if a later file write fails.
+- `buildBloodPackage` honors caller-defined configure, build, check and install phases.
 - `lib.getExe` returns `bin/<name>.exe` for a Windows program from `buildBloodPackage`. It used to leave out `.exe`.
 - `default.nix` has the `blood_0_0_23` style attributes, like the overlay. They used to be only in its `bloodByAttribute`.
 - An overlay that defines `release`, `version` or `pins` no longer breaks `blood-nvim`, `blood-ui`, `blood-vscode`, `blood-zed` or `tree-sitter-blood`.

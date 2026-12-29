@@ -15,7 +15,8 @@
       then ""
       else head shebang
     else withoutBom;
-  lexeme = ''(//[^${lineBreak}]*|"""([^"]|"[^"]|""[^"])*"""|r"[^"]*"|r#"([^"]|"+[^"#])*"+#|"([^"\\]|\\.)*"|[][{},:${lineBreak}]|[^][{},:"/[:space:]]+)'';
+  separatedVariant = ''[.]([[:space:]]|//[^${lineBreak}]*)+((r#)?[[:alpha:]_][[:alnum:]_]*)'';
+  lexeme = ''(//[^${lineBreak}]*|"""([^"]|"[^"]|""[^"])*"""|r"[^"]*"|r#"([^"]|"+[^"#])*"+#|"([^"\\]|\\.)*"|${separatedVariant}|[][(){},:${lineBreak}]|[^][(){},:"/[:space:]]+)'';
   tokens = concatMap (
     piece:
       if !isString piece
@@ -92,6 +93,11 @@
   in
     if frame.opener == "["
     then frame.items
+    else if frame.opener == "("
+    then
+      if length frame.items == 1
+      then head frame.items
+      else refuse "expected one value between `(` and `)`"
     else if repeated != null
     then refuse "${frame.tag} names `${repeated.name}` twice"
     else {
@@ -101,6 +107,7 @@
 
   closers = {
     "[" = "]";
+    "(" = ")";
     "{" = "}";
   };
   refuseAt = line: message: throw "${file}:${toString line}: ${message}";
@@ -109,6 +116,7 @@
     inherit (state) frame isSeparated line;
     refuse = refuseAt line;
     spelling = token.text;
+    variant = match separatedVariant spelling;
     ready =
       if frame.value != null && !isSeparated
       then refuse "expected a comma or a line break before `${spelling}`"
@@ -128,7 +136,9 @@
       then {isSeparated = true;}
       else if spelling == ","
       then
-        if frame.value == null
+        if frame.opener == "("
+        then refuse "expected one value between `(` and `)`"
+        else if frame.value == null
         then refuse "expected a value before `,`"
         else {
           frame = commit frame;
@@ -141,12 +151,14 @@
         else {frame = frame // {hasColon = true;};}
       else if spelling == "["
       then {frame = openFrame "[" null receiver;}
+      else if spelling == "("
+      then {frame = openFrame "(" null receiver;}
       else if spelling == "{"
       then
         if isSeparated || !(frame.value ? word)
         then refuse "expected a name before `{` on the same line"
         else {frame = openFrame "{" (unraw (lib.removePrefix "." frame.value.word)) (frame // {value = null;});}
-      else if spelling == "]" || spelling == "}"
+      else if lib.elem spelling ["]" ")" "}"]
       then
         if spelling != closers.${frame.opener} or null
         then refuse "`${spelling}` closes nothing"
@@ -163,7 +175,13 @@
         frame = ready // {name = unraw spelling;};
         isSeparated = false;
       }
-      else receive {word = spelling;};
+      else
+        receive {
+          word =
+            if variant == null
+            then spelling
+            else ".${elemAt variant 1}";
+        };
     next = state // change // {line = line + length (lib.splitString "\n" (token.text or "")) - 1;};
   in
     builtins.seq next.line (builtins.seq (length next.frame.items) next);

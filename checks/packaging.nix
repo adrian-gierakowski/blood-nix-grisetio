@@ -57,6 +57,7 @@ in
 
     succeeds blood --version
     grep -Fq "blood ${version} " "$TMPDIR/log"
+    test -s ${blood}/${blood.stdStorePath}/sysroot.k2
     succeeds blood-dev --version
     succeeds blood guide
 

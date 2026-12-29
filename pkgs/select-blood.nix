@@ -90,9 +90,17 @@ in
     lockFile ? null,
     toolchain ? null,
     allowOldToolchain ? false,
+    fromSource ? false,
   }:
     if blood == null
-    then bloodReleases.${chosenVersion {inherit allowOldToolchain lockFile src toolchain;}}
+    then let
+      selected = bloodReleases.${chosenVersion {inherit allowOldToolchain lockFile src toolchain;}};
+    in
+      if fromSource
+      then selected.override {inherit fromSource;}
+      else selected
+    else if fromSource
+    then throw "Pass an explicit blood compiler or request fromSource."
     else if toolchain == null || toolchain == blood.version
     then blood
     else throw "This call already has Blood ${blood.version}, but `toolchain` asks for ${toolchain}. Drop one of them."

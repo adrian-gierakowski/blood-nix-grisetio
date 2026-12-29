@@ -142,6 +142,7 @@ This builds the `entry` from `package.blood` in release mode, runs `blood check`
 | `extraBuildFlags` | `[]` | More `blood build` arguments |
 | `extraTestFlags` | `[]` | More `blood test` arguments |
 | `depsHash` | `null` | One hash for all external packages, if Nix can't use [`package.lock`](#external-dependencies) |
+| `pkgCache` | `null` | An existing Blood dependency cache to copy instead of fetching dependencies |
 | `toolchain` | `null` | Blood version to use, as an `"X.Y.Z"` string. It wins over the version that the project [pins](#compiler-version). |
 | `lockFile` | `null` | A `package.lock` to use instead of the one in `src`. With `depsHash`, only the version comes from it. |
 | `allowOldToolchain` | `false` | Allow a version below Blood's security floor |
@@ -250,7 +251,7 @@ The shell leaves the packages to `blood pkg fetch` in these cases:
 - A package in the lock has no commit hash or no `https://` URL.
 - The lock pins Blood's own packages to a different release than the shell's compiler. Run `blood pkg update` instead.
 
-To turn this off, set `seedDeps = false`. You need that if a package comes from a private repository, because Nix can't download it and the shell won't open.
+To turn this off, set `seedDeps = false`. For a private repository, you can pass an existing Blood package cache as `pkgCache`. The shell seeds its writable cache from that directory and keeps existing entries.
 
 ### Compiler version
 
@@ -264,6 +265,12 @@ To turn this off, set `seedDeps = false`. You need that if a package comes from 
 A version that blood-nix does not have is an error. A version below Blood's security floor is one too, unless you set `allowOldToolchain = true` or pass an explicit `blood` package directly.
 
 These files are read from the top of `src`, without import from derivation. If a derivation such as `fetchFromGitHub` produces `src`, they can't be read, so you get the default release, and a build that needs external packages stops. Point `lockFile` at a copy of `package.lock` in your repository, or set `toolchain` and `depsHash`. Do the same if you set `sourceRoot`.
+
+### Build phases and hooks
+
+Set `preConfigure`, `postConfigure`, `preBuild`, `postBuild`, `preCheck`, `postCheck`, `preInstall` or `postInstall` to extend the default phases. A full override of `configurePhase`, `buildPhase`, `checkPhase` or `installPhase` replaces the default script, including its calls to hooks. Custom phases can call `runHook` explicitly.
+
+The default configure phase sets an isolated home, clears the source's `.blood` state, installs an external lock in automatic mode, and stages `bloodDeps` in a writable directory. A custom configure phase must do any of that setup its subsequent phases need. The default install phase expects the build to write its artifact below `$TMPDIR/blood-out`. A custom check phase is responsible for whatever checking, testing and linting the package needs.
 
 ### External dependencies
 
@@ -287,6 +294,33 @@ To set it:
 2. Copy the hash from the `got:` line into `depsHash`.
 
 Repeat this when `package.lock` changes, or when Nix reports a hash mismatch after you move to another Blood release.
+
+Use `blood-nix.lib.<system>.fetchBloodDeps` to realize the cache on its own. The overlay and `import blood-nix { inherit pkgs; }` export the same helper. Pass `pname`, `version` and `src`, plus any compiler arguments (`blood`, `toolchain`, `allowOldToolchain`) and dependency arguments (`lockFile`, `depsHash`, `env`) you would pass to `buildBloodPackage`. The helper shares `sourceRoot`, `postUnpack`, `prePatch`, `patches` and `postPatch` with the builder. In fixed-output mode, cache reuse still requires `package.lock` after patching. A fresh fetch must leave its bytes intact.
+
+The result is a derivation for a Blood package cache with the receipts Blood produced. In automatic mode it is `null` when Nix can find no locked external packages. The classic builder exposes the same result as `package.bloodDeps`. To inspect a nonempty cache, expose it as a flake package and run `nix build --no-link --print-out-paths .#deps`. To run Blood against it in another builder, copy it to a private writable directory and set `BLOOD_PKG_CACHE` to the copy.
+
+Interactive callers may use `allowRefusal = true` with automatic fetching. Blood's offline refusal goes into the cache's `refusal` output so a shell can still open and explain how to update the lock.
+
+The compiler exposes `blood.source` and the relative path `blood.stdStorePath`. Use `"${blood}/${blood.stdStorePath}"` when a tool needs the sealed standard library explicitly.
+
+### Build the selected compiler from source
+
+Pass `fromSource = true` to `selectBlood`, `buildBloodPackage`, `fetchBloodDeps` or `mkDevShell` to build the selected release from its verified source and pinned release seed. Compiler selection and the security floor still apply. The source option requires a seed for the host platform. Use `blood-nix.legacyPackages.${system}.blood-source` for the default version built this way, or run `just check-source-package` in a checkout to build and test a small application with it.
+
+### Try the pinned nightly compiler
+
+Set `blood = blood-nix.legacyPackages.${system}.blood-nightly` when calling `buildBloodPackage` or `mkDevShell`. This builds a pinned `dev` commit using a verified release compiler. The output is opt-in and `just check-nightly` builds and exercises it.
+
+## Generate Blood bindings from Protobuf
+
+Add `blood-nix.packages.${system}.bproto` to the `packages` list in `mkDevShell`, or run `nix run github:grisetio/blood-nix#bproto -- --help`. The overlay also exposes `pkgs.bproto`. It uses the same source revision and compiler as the default Blood package.
+
+Generate bindings locally and run the check in CI with the same locked toolchain and schema inputs.
+
+```sh
+bproto generate --out generated --proto-path schemas message.proto
+bproto check --out generated --proto-path schemas message.proto
+```
 
 ## Pin a specific Blood release
 

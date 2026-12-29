@@ -16,6 +16,7 @@
   lockFile ? null,
   toolchain ? null,
   allowOldToolchain ? false,
+  fromSource ? false,
   entry ? null,
   binName ? pname,
   target ? null,
@@ -26,6 +27,7 @@
   extraBuildFlags ? [],
   extraTestFlags ? [],
   depsHash ? null,
+  pkgCache ? null,
   nativeBuildInputs ? [],
   buildInputs ? [],
   env ? {},
@@ -33,9 +35,10 @@
   meta ? {},
   ...
 } @ args: let
-  inherit (import ../lock.nix {inherit lib;}) projectManifests readLock;
+  inherit (import ../lock.nix {inherit lib;}) readLock;
+  fetchBloodDeps = callPackage ./fetch-deps.nix {inherit cacert offlineDeps selectBlood stdenvNoCC writeText;};
 
-  compiler = selectBlood {inherit allowOldToolchain blood lockFile src toolchain;};
+  compiler = selectBlood {inherit allowOldToolchain blood fromSource lockFile src toolchain;};
 
   targetStartsWith = lib.any (prefix: target != null && lib.hasPrefix prefix target);
   targetContains = text: target != null && lib.hasInfix text target;
@@ -97,53 +100,15 @@
     install -m644 ${writeText "package.lock" (builtins.readFile lock.file)} package.lock
   '';
 
-  sourceAttrs =
-    builtins.intersectAttrs {
-      patches = null;
-      postPatch = null;
-      postUnpack = null;
-      prePatch = null;
-      sourceRoot = null;
-    }
-    args;
-  depsAttrs = {name = "${pname}-${version}-blood-${compiler.version}-deps";} // import ./deps-attrs.nix env // sourceAttrs;
-
-  fetchedDeps = stdenvNoCC.mkDerivation (depsAttrs
-    // {
-      inherit src;
-      nativeBuildInputs = [compiler];
-      installPhase = ''
-        runHook preInstall
-        export HOME="$TMPDIR/blood-home"
-        mkdir -p "$HOME"
-        rm -rf .blood
-        BLOOD_PKG_CACHE="$out" blood pkg fetch
-        rm -rf "$out/git"
-        runHook postInstall
-      '';
-      env = depsAttrs.env // {GIT_SSL_CAINFO = "${cacert}/etc/ssl/certs/ca-bundle.crt";};
-      impureEnvVars = lib.fetchers.proxyImpureEnvVars;
-      outputHashMode = "recursive";
-      outputHashAlgo =
-        if depsHash == ""
-        then "sha256"
-        else null;
-      outputHash = depsHash;
-    });
-
   bloodDeps =
-    if depsHash != null
-    then fetchedDeps
-    else if lock == null || lock.deps == []
-    then null
+    if pkgCache != null
+    then pkgCache
     else
-      offlineDeps (depsAttrs
+      fetchBloodDeps (args
         // {
-          inherit compiler lock installLock;
-          src =
-            if sourceAttrs == {}
-            then projectManifests src
-            else src;
+          inherit version;
+          blood = compiler;
+          fromSource = false;
         });
 in
   clangStdenv.mkDerivation (
@@ -161,7 +126,9 @@ in
       "entry"
       "extraBuildFlags"
       "extraTestFlags"
+      "fromSource"
       "lockFile"
+      "pkgCache"
       "release"
       "target"
       "toolchain"
@@ -178,62 +145,66 @@ in
         }
         // env;
 
-      configurePhase = ''
-        runHook preConfigure
-        export HOME="$TMPDIR/blood-home" BLOOD_JOBS="''${BLOOD_JOBS:-$NIX_BUILD_CORES}"
-        mkdir -p "$HOME"
-        rm -rf .blood
-        ${installLock}
-        if [ -n "''${bloodDeps:-}" ]; then
-          export BLOOD_PKG_CACHE="$TMPDIR/blood-deps"
-          cp -r "$bloodDeps" "$BLOOD_PKG_CACHE"
-          chmod -R u+w "$BLOOD_PKG_CACHE"
-        elif [ -e package.lock ] && grep -Fq LockedDep package.lock; then
-          echo "buildBloodPackage: package.lock pins external packages, but Nix could not read it before the build." >&2
-          echo "Set lockFile = ./package.lock to use a copy in your repository. Or set depsHash = lib.fakeHash, build again, and replace it with the hash Nix reports." >&2
-          exit 1
-        fi
-        runHook postConfigure
-      '';
+      configurePhase =
+        args.configurePhase or ''
+          runHook preConfigure
+          export HOME="$TMPDIR/blood-home" BLOOD_JOBS="''${BLOOD_JOBS:-$NIX_BUILD_CORES}"
+          mkdir -p "$HOME"
+          rm -rf .blood
+          ${installLock}
+          if [ -n "''${bloodDeps:-}" ]; then
+            export BLOOD_PKG_CACHE="$TMPDIR/blood-deps"
+            cp -r "$bloodDeps" "$BLOOD_PKG_CACHE"
+            chmod -R u+w "$BLOOD_PKG_CACHE"
+          elif [ -e package.lock ] && grep -Fq LockedDep package.lock; then
+            echo "buildBloodPackage: package.lock pins external packages, but Nix could not read it before the build." >&2
+            echo "Set lockFile = ./package.lock to use a copy in your repository. Or set depsHash = lib.fakeHash, build again, and replace it with the hash Nix reports." >&2
+            exit 1
+          fi
+          runHook postConfigure
+        '';
 
-      buildPhase = ''
-        runHook preBuild
-        ${lib.optionalString (emit != "source") ''
-          mkdir -p "$TMPDIR/blood-out/${builtins.dirOf artifact}"
-          blood build ${lib.escapeShellArgs buildFlags} -o "$TMPDIR/blood-out/"${lib.escapeShellArg artifact}
-        ''}
-        runHook postBuild
-      '';
+      buildPhase =
+        args.buildPhase or ''
+          runHook preBuild
+          ${lib.optionalString (emit != "source") ''
+            mkdir -p "$TMPDIR/blood-out/${builtins.dirOf artifact}"
+            blood build ${lib.escapeShellArgs buildFlags} -o "$TMPDIR/blood-out/"${lib.escapeShellArg artifact}
+          ''}
+          runHook postBuild
+        '';
 
-      checkPhase = ''
-        runHook preCheck
-        ${lib.optionalString doCheck ''
-          blood check
-          blood test ${lib.escapeShellArgs extraTestFlags}
-        ''}
-        ${lib.optionalString doLint "blood lint"}
-        runHook postCheck
-      '';
+      checkPhase =
+        args.checkPhase or ''
+          runHook preCheck
+          ${lib.optionalString doCheck ''
+            blood check
+            blood test ${lib.escapeShellArgs extraTestFlags}
+          ''}
+          ${lib.optionalString doLint "blood lint"}
+          runHook postCheck
+        '';
 
-      installPhase = ''
-        runHook preInstall
-        ${
-          if emit == "source"
-          then ''
-            rm -rf .blood
-            mkdir -p "$out/${artifact}"
-            cp -r . "$out/${artifact}"
-          ''
-          else ''
-            install -Dm${
-              if isWasm || emit == "staticlib"
-              then "0644"
-              else "0755"
-            } "$TMPDIR/blood-out/"${lib.escapeShellArg artifact} "$out/"${lib.escapeShellArg artifact}
-          ''
-        }
-        runHook postInstall
-      '';
+      installPhase =
+        args.installPhase or ''
+          runHook preInstall
+          ${
+            if emit == "source"
+            then ''
+              rm -rf .blood
+              mkdir -p "$out/${artifact}"
+              cp -r . "$out/${artifact}"
+            ''
+            else ''
+              install -Dm${
+                if isWasm || emit == "staticlib"
+                then "0644"
+                else "0755"
+              } "$TMPDIR/blood-out/"${lib.escapeShellArg artifact} "$out/"${lib.escapeShellArg artifact}
+            ''
+          }
+          runHook postInstall
+        '';
 
       passthru = {blood = compiler;} // passthru;
 

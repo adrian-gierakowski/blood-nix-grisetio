@@ -1,7 +1,7 @@
 {
   lib,
   apple-sdk,
-  blood-skill,
+  blood-skill ? null,
   callPackage,
   clang,
   git,
@@ -10,6 +10,7 @@
   runtimeShell,
   selectBlood,
   stdenvNoCC,
+  fromSource ? false,
   allowSelfUpdate ? false,
   updateHint ? "update your blood-nix flake input",
 }: let
@@ -17,7 +18,18 @@
   cc = callPackage ./cc.nix {inherit clang;};
   linker = callPackage ../lld.nix {inherit lld;};
   fallbackPath = lib.makeBinPath ([git linker] ++ lib.optionals isLinux [cc]);
-  unwrapped = callPackage ./unwrapped.nix {inherit blood-skill fallbackPath release;};
+  unwrapped =
+    if fromSource
+    then callPackage ./source-unwrapped.nix {inherit cc fallbackPath release;}
+    else callPackage ./unwrapped.nix {inherit blood-skill fallbackPath release;};
+  rawSkill =
+    if fromSource
+    then
+      callPackage ../blood-skill {
+        inherit release;
+        staged = "${unwrapped}/libexec/blood/share/skill";
+      }
+    else blood-skill;
   defaultCC = "${cc}/bin/clang";
   defaultSDK = lib.optionalString isDarwin apple-sdk.sdkroot;
   wasmCC =
@@ -30,7 +42,12 @@
     else "refused";
 in
   stdenvNoCC.mkDerivation (finalAttrs: {
-    pname = "blood";
+    pname =
+      if release.nightly or false
+      then "blood-nightly"
+      else if fromSource
+      then "blood-source"
+      else "blood";
     inherit (release) version;
 
     dontUnpack = true;
@@ -58,29 +75,41 @@ in
       runHook postInstall
     '';
 
-    passthru = {
-      inherit cc unwrapped;
-      lld = linker;
-      inherit (release) commit commitObject oldestPin seed source;
-      linuxArchive = release.archive "x86_64-linux";
-      rawSkill = blood-skill;
-      skill = callPackage ../blood-skill/nix-managed.nix {
-        inherit blood-skill;
-        readme = ../../README.md;
+    passthru =
+      {
+        inherit cc rawSkill unwrapped;
+        stdStorePath = "libexec/blood/std-store";
+        lld = linker;
+        inherit (release) commit commitObject oldestPin seed source;
+        skill = callPackage ../blood-skill/nix-managed.nix {
+          blood-skill = rawSkill;
+          readme = ../../README.md;
+        };
+        buildBloodPackage = callPackage ../build-blood-package {
+          inherit selectBlood;
+          boundBlood = finalAttrs.finalPackage;
+        };
+      }
+      // lib.optionalAttrs (release ? archive) {
+        linuxArchive = release.archive "x86_64-linux";
       };
-      buildBloodPackage = callPackage ../build-blood-package {
-        inherit selectBlood;
-        boundBlood = finalAttrs.finalPackage;
-      };
-    };
 
     meta = {
       description = "Compiler and tools for the Blood programming language";
       homepage = "https://github.com/anomalyco/blood";
-      changelog = "https://github.com/anomalyco/blood/releases/tag/v${finalAttrs.version}";
+      changelog =
+        if release.nightly or false
+        then "https://github.com/anomalyco/blood/commit/${release.commit}"
+        else "https://github.com/anomalyco/blood/releases/tag/v${finalAttrs.version}";
       license = lib.licenses.mit;
       mainProgram = "blood";
-      platforms = release.systems;
-      sourceProvenance = [lib.sourceTypes.binaryNativeCode];
+      platforms =
+        if fromSource
+        then builtins.attrNames (release.seed.hashes or {})
+        else release.systems;
+      sourceProvenance =
+        if fromSource
+        then [lib.sourceTypes.fromSource]
+        else [lib.sourceTypes.binaryNativeCode];
     };
   })
